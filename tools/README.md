@@ -92,18 +92,6 @@ python tools/query_cve.py --list-components
 python tools/check_data.py --check
 ```
 
-## sync-wsl.sh
-
-把 `skills/` 同步到 WSL 四个客户端目录（`.claude` / `.codex` / `.openclaw` / `.dsh`），保留各端自带技能（如 `brainstorming`）。
-
-流程：清源端 `__pycache__` → 逐技能复制 → 清目标端 `__pycache__` → `diff -r` 自检；任一端有差异退出码 1。
-
-```bash
-# 在 WSL 内运行（Windows 侧用 wsl 调起）
-wsl -e bash -lc 'bash /mnt/c/Users/liuws/Desktop/DSH/Kestrel/tools/sync-wsl.sh'
-```
-
-> 为什么先清源端：Windows 侧跑 Python（`query_cve` 测试等）会在 `skills/cve-triage/scripts/` 生成 `__pycache__`，`cp -a` 会把它带进 WSL；只清目标端会导致每次 `diff` 都报「源端多出 pycache」。
 
 ## 开发 / CI 依赖
 

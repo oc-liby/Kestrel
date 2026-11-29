@@ -52,7 +52,6 @@ SKIP_TMP_DIRS = (
     "hsperfdata",
     "node-compile-cache",
     "opencode",
-    "openclaw",
     "systemd-private",
     ".X11-unix",
     "codeg-delegation",

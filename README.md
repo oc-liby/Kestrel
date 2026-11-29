@@ -90,7 +90,7 @@ AI 代理会建立 `Work/OC-10.0.0.5/` 目录，写授权规则，摸清资产�
 
 **关键节点**：
 
-- **拿到容器控制权后强制重画环境地图**（`env-map.md`）——从「从外面打进去」切换成「从里面打出去」的视角。外面的地图看不到容器内的网络、挂载、环境变量、凭据、云元数据；不重画就等于拿着旧地图打新战场，会漏掉内网和宿主机。
+- **打进目标后，强制重新画一张环境地图**（`env-map.md`）——从「从外面打进去」切换成「从里面打出去」的视角。地图记下你当前在哪台机器、有什么权限、哪条路已经走通、哪条路还没试过；不重画就等于拿着旧地图打新战场，会漏掉内网和宿主机。接着上次继续打时也一样：记录里已经打进过目标、但没有这张地图或地图过期了，第一件事就是补画，不沿用旧图，也不拿旧的拓扑图顶替。
 - **每轮回顾必须带具体对象**（资产清单行号 / 测试项 / 证据路径），空泛的「无新发现」不计入轮次。
 - **结束前资产清单里「未测试」必须全部完成**，测试项清单无「待办」/「进行中」。
 
@@ -117,10 +117,10 @@ AI 代理会建立 `Work/OC-10.0.0.5/` 目录，写授权规则，摸清资产�
 |:---|:---|:---|
 | **L0–L2** | 被动收集、端口 / 子域扫描、只读验证、默认口令、弱口令 ≤top100 | ✅ 直接做 |
 | **L3** | 只新增自己的对象或可回滚的改动 | ✅ 直接做 |
-| **L3-⚠️** | 大字典爆破、密码喷洒（不主动提出）、账户锁定测试、修改账号密码 | ⚠️ 逐次授权 |
+| **L3-⚠️** | 大字典爆破、密码喷洒（不主动提出）、账户锁定测试、修改账号密码；外带到授权环境外的数据外带（云存储 / 邮件 / VPS / DNS / ICMP 隧道）；ARP / LLMNR / NBT-NS / mDNS 投毒；TLS 降级 / 剥离（中间人） | ⚠️ 逐次授权 |
 | **L4** | 改变目标原有状态或不可逆 | 🔴 明确授权后执行 |
 
-**L3 覆盖**：目录爆破、WAF 绕过、可清理写入、测试上传、网页后门（WebShell）、用户级/系统级持久化驻留、内存后门、systemd（Linux 服务管理器）、修改配置与回滚（有备份）、启停自己创建的服务、固定路径新建、同目标横向移动、数据导出、用户态权限提升、域控制器只读、自建 Pod/Job（K8s 工作负载）、只读 K8s 枚举。
+**L3 覆盖**：目录爆破、WAF 绕过、可清理写入、测试上传、网页后门（WebShell）、用户级/系统级持久化驻留、内存后门、systemd（Linux 服务管理器）、修改配置与回滚（有备份）、启停自己创建的服务、固定路径新建、同目标横向移动、数据导出（本地 / 客户环境内）、用户态权限提升、域控制器只读、自建 Pod/Job（K8s 工作负载）、只读 K8s 枚举。
 
 **L4 覆盖**：无法回滚的修改、停止/重启目标原有服务、为生效而重载其配置、重启主机、清防火墙、拒绝服务（DoS）、删除数据、覆盖文件/证书/密钥、同名覆盖、格式化、勒索软件、清日志、内核权限提升、域控制器写入、横向移动到授权范围外、逃逸到 Node/宿主机、修改目标/集群级 RBAC（基于角色的访问控制）、etcd（K8s 数据库）、云控制面。
 
@@ -135,7 +135,7 @@ Work/OC-<target>/
   roe.yaml          # 授权规则
   plan.md           # 工作记录：资产清单、测试项、覆盖清单、假设、权限记录、回顾、结束检查
   attack-path.md    # 攻击路径：入口 → 最高控制权
-  env-map.md        # 环境地图（拿到容器控制权后重画）
+  env-map.md        # 环境地图（在哪台机器、有什么权限、哪条路走通、哪条没试；打进目标后重画）
   topology.md       # 可选：资产关联图（给人看，不替代 env-map）
   findings.md       # 发现报告（交付物）
   approvals.md      # ⚠️ 高风险操作授权记录
@@ -155,7 +155,7 @@ Work/OC-<target>/
 |:---|:---|
 | Claude Code | `~/.claude/skills/` |
 | Codex | `~/.codex/skills/` |
-| OpenClaw | `~/.openclaw/skills/` |
+| OpenCode | `~/.config/opencode/skills/` |
 | DSH | `~/.dsh/skills/` |
 
 26 个技能模块必须整体安装——存在跨模块的 `references/` 引用。
@@ -191,7 +191,7 @@ Kestrel 仅用于**你拥有或已获得明确授权**的目标。未授权扫�
 
 本项目采用 Apache License 2.0，全文见 [LICENSE](LICENSE)。
 
-基于 [Tencent AI-Infra-Guard](https://github.com/Tencent/AI-Infra-Guard)（Apache-2.0）；内置第三方内容与数据集的来源和许可见 [NOTICE](NOTICE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+基于 [Tencent AI-Infra-Guard](https://github.com/Tencent/AI-Infra-Guard)（Apache-2.0）；部分红队方法论参考 [Claude-Red](https://github.com/SnailSploit/claude-red)（MIT，Copyright (c) 2024-2025 SnailSploit / Kai Aizen）；内置第三方内容与数据集的来源和许可见 [NOTICE](NOTICE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 > 注意：内置数据集不全部适用 Apache-2.0。`skills/ai-mcp-security/data/eval-datasets/` 中 2 个数据集未声明许可证、3 个含 CC-BY-NC-4.0 非商业限制；商业分发前请按 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 处理。
 
