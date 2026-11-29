@@ -94,7 +94,7 @@ python tools/check_data.py --check
 
 ## sync-wsl.sh
 
-把 `skills/` 同步到 WSL 四个客户端目录（`.claude` / `.codex` / `.config/opencode` / `.dsh`），保留各端自带技能（如 `brainstorming`）。
+把 `skills/` 同步到 WSL 四个客户端目录（`.claude` / `.codex` / `.openclaw` / `.dsh`），保留各端自带技能（如 `brainstorming`）。
 
 流程：清源端 `__pycache__` → 逐技能复制 → 清目标端 `__pycache__` → `diff -r` 自检；任一端有差异退出码 1。
 

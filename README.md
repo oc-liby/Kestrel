@@ -155,7 +155,7 @@ Work/OC-<target>/
 |:---|:---|
 | Claude Code | `~/.claude/skills/` |
 | Codex | `~/.codex/skills/` |
-| OpenCode | `~/.config/opencode/skills/` |
+| OpenClaw | `~/.openclaw/skills/` |
 | DSH | `~/.dsh/skills/` |
 
 26 个技能模块必须整体安装——存在跨模块的 `references/` 引用。

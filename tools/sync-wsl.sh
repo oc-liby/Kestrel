@@ -16,7 +16,7 @@ SRC="$(cd "$SCRIPT_DIR/../skills" && pwd)"
 TARGETS=(
   /root/.claude/skills
   /root/.codex/skills
-  /root/.config/opencode/skills
+  /root/.openclaw/skills
   /root/.dsh/skills
 )
 
