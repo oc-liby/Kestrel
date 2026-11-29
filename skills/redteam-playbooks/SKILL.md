@@ -39,7 +39,8 @@ metadata:
 
 | 场景 | 先读 |
 |---|---|
-| 竞态 / TOCTOU / 并发兑换 / 限额绕过 | `references/claude-red-race-condition.md` |
+| 竞态 / TOCTOU（Web 层）/ 并发兑换 / 限额绕过 | `references/claude-red-race-condition.md` |
+| 文件系统/内核/容器 TOCTOU（符号链接、renameat2、userfaultfd、runc CVE） | `references/claude-red-toctou.md` |
 | HTTP 请求走私 / CL.TE / TE.CL / H2 desync | `references/claude-red-request-smuggling.md` |
 | GraphQL introspection / batching / alias IDOR | `references/claude-red-graphql.md` |
 | HTTP 参数污染 / WAF 绕过 / 逻辑混淆 | `references/claude-red-parameter-pollution.md` |

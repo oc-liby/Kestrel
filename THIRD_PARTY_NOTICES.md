@@ -85,8 +85,10 @@ Apache-2.0，不因项目整体许可而被重新许可。
 - `skills/secknowledge-skill/`：融合 WooYun 案例、先知方法论、GAARM 风险矩阵、
   OWASP Top 10（LLM/ASI/WSTG）等公开资料；具体来源与许可证需逐个核实，
   原始内容版权归各自作者。如权利人提出异议，应移除对应内容。
-- `skills/redteam-playbooks/`：参考 Claude-Red 等公开红队资料；来源与许可证
-  需逐个核实。
+- `skills/redteam-playbooks/`、`skills/post-exploitation/`、
+  `skills/pentest-flow/references/_shared/intranet/`、`skills/tls-attacks/`：
+  参考 Claude-Red（MIT，Copyright (c) 2024-2025 SnailSploit / Kai Aizen）；
+  许可证全文见各目录下 `CLAUDE-RED-LICENSE.md`。
 - 各技能 `references/` 中引用的公开文档、博客、工具说明，版权归原作者；
   本仓库仅保留方法论摘要与链接。
 

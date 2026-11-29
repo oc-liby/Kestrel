@@ -4,10 +4,10 @@
 
 **AI 驱动的授权渗透测试工作流**
 
-25 个技能模块 · 按需加载 · 零依赖 · 产物自包含
+26 个技能模块 · 按需加载 · 零依赖 · 产物自包含
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Skills](https://img.shields.io/badge/skills-25-brightgreen.svg)](skills)
+[![Skills](https://img.shields.io/badge/skills-26-brightgreen.svg)](skills)
 [![Clients](https://img.shields.io/badge/clients-4-lightgrey.svg)](#支持的客户端)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](tools)
 
@@ -23,7 +23,7 @@
 
 Kestrel 是一套给 AI 代理（agent）用的**渗透测试操作手册**。它不替代扫描器，也不自动生成报告——它把「测什么、为什么测、测到什么、证据在哪」这条线串起来，让 AI 代理在授权范围内做渗透测试时，有章可循、有据可查、可交接。
 
-25 个技能模块（skill）是 markdown 写的操作指南。AI 代理启动时只看到每个模块的名字和用途，真正需要时才加载正文——不占上下文。
+26 个技能模块（skill）是 markdown 写的操作指南。AI 代理启动时只看到每个模块的名字和用途，真正需要时才加载正文——不占上下文。
 
 > **授权前提**：仅用于你拥有或已获得明确授权的目标。完整边界见[安全声明](#安全声明)。
 
@@ -36,8 +36,8 @@ Kestrel 是一套给 AI 代理（agent）用的**渗透测试操作手册**。�
 | **证据驱动** | 工具输出只算线索；标「已确认」必须附原始响应和第二种独立信号，每个结论都能追溯到证据 |
 | **可交接** | 所有记录（资产清单、测试项、回顾、清理记录）都落在 `Work/OC-<target>/` 目录——换人接手不用重来，压缩或重启都能续 |
 | **授权可控** | 授权规则写进 `roe.yaml` 文件，按风险分四级；高风险操作逐次授权——边界是文件，不是模型记忆 |
-| **按需加载** | 启动只加载 25 个技能模块的名称与用途；需要时才读正文，用不到的模块不占上下文 |
-| **零依赖** | 25 个技能模块以 markdown 为主，附 4 个零依赖 Python 脚本，复制进技能目录即用——不装服务、不建库、不改环境 |
+| **按需加载** | 启动只加载 26 个技能模块的名称与用途；需要时才读正文，用不到的模块不占上下文 |
+| **零依赖** | 26 个技能模块以 markdown 为主，附 4 个零依赖 Python 脚本，复制进技能目录即用——不装服务、不建库、不改环境 |
 | **离线/在线知识库** | AI 组件漏洞库、注入算子库、Agent 检测清单与攻击链全部内置，断网也能查；联网时接 NVD / OSV（漏洞数据库）补最新数据 |
 
 ## 快速开始
@@ -100,7 +100,7 @@ AI 代理会建立 `Work/OC-10.0.0.5/` 目录，写授权规则，摸清资产�
 |:---|:---|
 | 主流程 | `pentest-flow` |
 | 侦察 | `recon` · `osint-recon` |
-| Web | `web-pentest` · `web-security-advanced` · `waf-bypass`（WAF = Web 应用防火墙） |
+| Web | `web-pentest` · `web-security-advanced` · `waf-bypass`（WAF = Web 应用防火墙） · `tls-attacks` |
 | 漏洞与利用 | `vuln-discovery` · `cve-triage` · `exploitation` |
 | 后渗透 | `post-exploitation` · `intranet-pentest-advanced` · `redteam-playbooks` |
 | AI / Agent 安全 | `ai-mcp-security` |
@@ -157,7 +157,7 @@ Work/OC-<target>/
 | OpenCode | `~/.config/opencode/skills/` |
 | DSH | `~/.dsh/skills/` |
 
-25 个技能模块必须整体安装——存在跨模块的 `references/` 引用。
+26 个技能模块必须整体安装——存在跨模块的 `references/` 引用。
 
 ## 设计原则
 
@@ -165,7 +165,7 @@ Work/OC-<target>/
 
 | 原则 | 一句话 | 实际体现 |
 |:---|:---|:---|
-| **技能是参考** | 不预加载，按信号加载 | 25 个技能模块，启动只读名称与用途；需要时才读正文 |
+| **技能是参考** | 不预加载，按信号加载 | 26 个技能模块，启动只读名称与用途；需要时才读正文 |
 | **先摸清资产再攻击** | 先画完地图，再决定打哪 | 摸清资产检查点：全端口扫描 + 每端口一行 + 清单覆盖 |
 | **线索不是结论** | 单一工具最多算「疑似」 | 「已确认」需原始响应 + 第二种独立信号或可复现回显 |
 | **授权写进文件** | 不靠记忆，靠 `roe.yaml` | 四级分级 + 禁止边界，高风险逐次授权 |

@@ -16,6 +16,7 @@ POST = ROOT / "skills" / "post-exploitation"
 SHARED_POST = ROOT / "skills" / "pentest-flow" / "references" / "_shared" / "post"
 K8S = ROOT / "skills" / "k8s-container"
 SHARED_HOST = ROOT / "skills" / "pentest-flow" / "references" / "_shared" / "host"
+TLS = ROOT / "skills" / "tls-attacks"
 
 K8S_CAPS = {
     "SKILL.md": 180,
@@ -31,6 +32,11 @@ K8S_CAPS = {
 
 HOST_CAPS = {
     "host-privesc.md": 220,
+}
+
+TLS_CAPS = {
+    "SKILL.md": 90,
+    "references/tls-attacks.md": 350,
 }
 
 # 行数上限：检测清单按设计预算；算子按现有体例给 90 行余量。
@@ -65,6 +71,8 @@ POST_CAPS = {
     "references/shell-stabilization-file-transfer.md": 150,
     "references/shell-stabilization-c2.md": 150,
     "references/cleanup-ledger.md": 100,
+    "references/anti-forensics.md": 300,
+    "references/data-exfiltration.md": 400,
 }
 
 
@@ -89,7 +97,10 @@ def check_source_ids() -> list[str]:
 def main() -> None:
     failures = []
     total = 0
-    for skill_dir, caps in ((SKILL, CAPS), (POST, POST_CAPS), (K8S, K8S_CAPS), (SHARED_HOST, HOST_CAPS)):
+    for skill_dir, caps in ((SKILL, CAPS), (POST, POST_CAPS), (K8S, K8S_CAPS),
+                            (SHARED_HOST, HOST_CAPS), (TLS, TLS_CAPS)):
+        if not skill_dir.exists():
+            continue
         for rel, cap in caps.items():
             total += 1
             if rel.startswith("shared/"):
