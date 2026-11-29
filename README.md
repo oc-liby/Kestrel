@@ -136,6 +136,7 @@ Work/OC-<target>/
   plan.md           # 工作记录：资产清单、测试项、覆盖清单、假设、权限记录、回顾、结束检查
   attack-path.md    # 攻击路径：入口 → 最高控制权
   env-map.md        # 环境地图（拿到容器控制权后重画）
+  topology.md       # 可选：资产关联图（给人看，不替代 env-map）
   findings.md       # 发现报告（交付物）
   approvals.md      # ⚠️ 高风险操作授权记录
   cleanup.md        # 清理记录

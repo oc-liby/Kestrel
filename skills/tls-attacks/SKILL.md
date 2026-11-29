@@ -19,6 +19,8 @@ metadata:
 
 # TLS/SSL 攻击
 
+> 来源：Claude-Red（MIT，SnailSploit / Kai Aizen）；本技能为中文精简与授权适配。
+
 <!-- BEGIN GENERATED PREAMBLE -->
 > **前置**：本技能不构成授权依据。首次加载先读
 > `../pentest-flow/references/constitution.md` §1–§8；产物写入 `Work/OC-<target>/`。
