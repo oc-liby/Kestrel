@@ -35,22 +35,24 @@ metadata:
 
 先用限速全端口扫描拿开放端口清单，再只对开放端口做详细识别。不要一上来就 `-sV -sC -A` 全端口——那是几小时级的等待。
 
-**第一段：全端口 SYN 扫描**（只设上限，不设下限；默认 `--max-rate 800`，约 1.5–3 分钟）
+**第一段：全端口 SYN 扫描**（只设上限，不设下限；默认 `--max-rate 3000`，约 30–90 秒）
 
 ```bash
 # 只设 --max-rate，不设 --min-rate——丢包时 min-rate 会强制硬发，反而更容易触发防护。
-# 用 RoE 的 scan_rate（默认 800）和 -T3；root 用 -sS，非 root 用 -sT。
-nmap -n -Pn -sS -T3 --max-rate 800 --max-retries 1 -p- <target> -oN evidence/src/nmap_allports.txt
+# 速率可按目标环境自行判断调整。
+# 用 RoE 的 scan_rate（默认 3000）和 -T3；root 用 -sS，非 root 用 -sT。
+nmap -n -Pn -sS -T3 --max-rate 3000 --max-retries 1 -p- <target> -oN evidence/src/nmap_allports.txt
 # 开放端口提取
 grep -E '^[0-9]+/tcp' evidence/src/nmap_allports.txt | awk '{print $1,$2,$3}'
 ```
 
-**第二段：服务识别**（只对开放端口，默认 `--max-rate 200`）
+**第二段：服务识别**（只对开放端口，默认 `--max-rate 3000`）
 
 ```bash
 # 先只识别版本；-sC 按需另跑（默认脚本的请求特征比 -sV 明显）。
-# 用 RoE 的 max_rate（默认 200）。
-nmap -n -Pn -sV -T3 --max-rate 200 --version-intensity 5 --max-retries 1 \
+# 速率可按目标环境自行判断调整。
+# 用 RoE 的 max_rate（默认 3000）。
+nmap -n -Pn -sV -T3 --max-rate 3000 --version-intensity 5 --max-retries 1 \
   -p <逗号分隔的开放端口> <target> -oN evidence/src/nmap_services.txt
 ```
 
@@ -73,16 +75,7 @@ httpx-toolkit -l evidence/src/http_urls.txt -title -tech-detect -status-code -si
 2. **全端口和服务识别输出都落盘** `evidence/src/`；第二段必须覆盖所有开放端口，不能只挑常见端口。
 3. **UDP 按需，不是强制**：目标有 UDP 迹象（DNS/SNMP/NTP/VPN 等）且 RoE 允许时，做 `nmap -n -Pn -sU --top-ports 100 -T3 --max-rate 100 <target>`；不做写 `n/a` + 原因。UDP 无响应/被限速时标 `blocked`，不阻塞结束。
 4. `filtered` 端口单独记一行进 `plan.md`——它们是防火墙策略的情报，不是「没扫到」。
-5. **限速**：全端口默认 `-T3 --max-rate 800`（RoE `scan_rate`），服务识别 `-T3 --max-rate 200`（RoE `max_rate`）；按目标防护强度调整：
-
-   | 目标情况 | 全端口 `--max-rate` | 服务识别 `--max-rate` |
-   |---|---|---|
-   | 国内云 / WAF / 生产业务 | 300–800 | 100–200 |
-   | 出现 RST/403/超时 | 100–200 | 50–100 |
-   | 封禁恢复期 / 长期潜伏 | 50 | 30–50 |
-   | 内网 / CTF / 明确授权实验室 | 2000–5000 | 500–1000 |
-
-   只设 `--max-rate`，不设 `--min-rate`（丢包时 min-rate 会强制硬发，反而更容易触发防护）；`--scan-delay` 与 `--max-rate` 二选一。被拉黑时继续降速。
+5. **限速**：全端口默认 `-T3 --max-rate 3000`（RoE `scan_rate`），服务识别 `-T3 --max-rate 3000`（RoE `max_rate`）；速率可按目标环境自行判断调整。只设 `--max-rate`，不设 `--min-rate`（丢包时 min-rate 会强制硬发，反而更容易触发防护）；`--scan-delay` 与 `--max-rate` 二选一。被拉黑时继续降速。
 6. 每个开放端口必须有资产记录（服务/版本/HTTP title/证据）；没识别出来写 `unknown`，不能跳过。
 7. **封禁检测**：扫描前用已知开放端口做基线（`curl -m 5`），扫描中每 1-2 分钟复测；出现超时/连接拒绝立即停扫，等待 5-15 分钟，降速重试；仍不通标 `blocked`，记 `notes.md`，不得连续重扫。
 
