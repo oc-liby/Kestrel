@@ -25,8 +25,10 @@ def normalize_findings(text):
     changes = []
 
     def repl(match):
-        lineno = text.count("\n", 0, match.start()) + 1
         old = match.group(0)
+        if NORMALIZED_TITLE.match(old):
+            return old
+        lineno = text.count("\n", 0, match.start()) + 1
         new = "## F-%03d%s" % (int(match.group(1)), match.group(2))
         if new != old:
             changes.append((lineno, old, new))
@@ -53,7 +55,9 @@ def normalize_work(root, apply=False, backup_dir=None):
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     stats = {"files": len(files), "changed_files": 0, "changed_lines": 0, "skipped": 0}
     for path in files:
-        text = path.read_text(encoding="utf-8")
+        # newline="" 保留原文件行尾（LF/CRLF），避免迁移改变正文
+        with open(path, "r", encoding="utf-8", newline="") as handle:
+            text = handle.read()
         new_text, changes = normalize_findings(text)
         for lineno, line in skipped_titles(text):
             print("WARN: %s:%d 跳过非标准标题: %s" % (path, lineno, line))
@@ -71,7 +75,8 @@ def normalize_work(root, apply=False, backup_dir=None):
                 backup = path.parent / (".normalize-backup-" + stamp) / "findings.md"
             backup.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, backup)
-            path.write_text(new_text, encoding="utf-8")
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(new_text)
     return stats
 
 

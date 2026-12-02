@@ -434,6 +434,23 @@ class ArtifactFormatTest(unittest.TestCase):
             [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
         )
 
+    def test_end_check_empty_status_fails(self) -> None:
+        plan = build_plan("rce", with_channel=True).replace(
+            "| 5 | e | x | PASS |", "| 5 | e | x |  |"
+        )
+        issues, _ = self.lint_work("# findings\n", plan=plan)
+        self.assertTrue(
+            [i for i in issues if "结束检查第 5 项状态为空" in i], issues
+        )
+
+    def test_findings_bare_f1_format(self) -> None:
+        issues, _ = self.lint_work(
+            "## F1\n- 状态：confirmed\n- 证据：evidence/x.txt\n"
+        )
+        self.assertTrue(
+            [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
+        )
+
     def test_f01_requires_padding(self) -> None:
         issues, _ = self.lint_work(
             "## F-01 标题\n- 状态：confirmed\n- 证据：evidence/x.txt\n"

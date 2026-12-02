@@ -57,6 +57,12 @@ class SchemaConsistencyTest(unittest.TestCase):
         for key, values in expected.items():
             self.assertEqual(set(self.schema["status_enums"][key]), set(values), key)
 
+    def test_env_map_target_enum_matches(self):
+        self.assertEqual(
+            set(self.schema["status_enums"]["env_map_target"]),
+            set(check_artifacts.ENV_MAP_TARGET_STATUSES),
+        )
+
     def test_end_check_items_match(self):
         self.assertEqual(self.schema["end_check_items"], check_artifacts.END_CHECK_ITEMS)
         self.assertEqual(check_artifacts.END_CHECK_ITEMS, 14)

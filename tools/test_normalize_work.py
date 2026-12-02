@@ -32,6 +32,17 @@ class NormalizeFindingsTest(unittest.TestCase):
         new_text, _ = normalize_work.normalize_findings("## F-1 标题\n")
         self.assertIn("## F-001 标题", new_text)
 
+    def test_four_digit_unchanged(self):
+        text = "## F-0001 标题\n## F-0015 标题\n"
+        new_text, changes = normalize_work.normalize_findings(text)
+        self.assertEqual(new_text, text)
+        self.assertEqual(changes, [])
+
+    def test_crlf_preserved(self):
+        text = "## F1 标题\r\n正文\r\n"
+        new_text, _ = normalize_work.normalize_findings(text)
+        self.assertEqual(new_text, "## F-001 标题\r\n正文\r\n")
+
     def test_already_normalized_unchanged(self):
         text = "## F-001 标题\n## F-abc\n"
         new_text, changes = normalize_work.normalize_findings(text)
@@ -68,6 +79,16 @@ class NormalizeWorkDirTest(unittest.TestCase):
                 findings.read_text(encoding="utf-8"),
                 "## F1 标题\n- 证据：evidence/x.txt\n",
             )
+
+    def test_apply_preserves_crlf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "OC-test"
+            work.mkdir()
+            findings = work / "findings.md"
+            findings.write_bytes(b"## F1 title\r\nbody\r\n")
+            normalize_work.normalize_work(Path(tmp), apply=True)
+            data = findings.read_bytes()
+            self.assertIn(b"## F-001 title\r\nbody\r\n", data)
 
     def test_apply_creates_backup(self):
         with tempfile.TemporaryDirectory() as tmp:
