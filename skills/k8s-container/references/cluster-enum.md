@@ -1,6 +1,6 @@
 # 集群枚举
 
-> 用 SA token 做只读枚举；结果写权限账本。写 RBAC 按 §14（自己 SA 的 RoleBinding L3-⚠️；目标/集群级 L4）。
+> 用 SA token 做只读枚举；结果写权限账本。写 RBAC 按宪法附录 §14（自己 SA 的 RoleBinding L3-⚠️；目标/集群级 L4）。
 
 ## 身份与权限
 

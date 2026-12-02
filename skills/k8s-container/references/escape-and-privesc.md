@@ -1,6 +1,6 @@
 # 逃逸与提权
 
-> 每条路径给：前置检查、利用方式、证据、L 级、清理。利用按宪法 §14 L4。
+> 每条路径给：前置检查、利用方式、证据、L 级、清理。利用按宪法附录 §14 L4。
 > 单点 payload 见 `../../pentest-flow/references/_shared/k8s/claude-red-container-escape.md`（按节读）。
 
 ## capabilities

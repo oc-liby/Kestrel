@@ -1,6 +1,6 @@
 # 外部面：API / kubelet / etcd / dashboard
 
-> 从集群外部或初始入口可达的只读面；写/exec 按宪法 §14 L4。
+> 从集群外部或初始入口可达的只读面；写/exec 按宪法附录 §14 L4。
 > 证据落 `evidence/src/`，保留原文。
 
 ## 6443 API Server
