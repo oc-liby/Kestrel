@@ -1,8 +1,10 @@
 # tools
 
-可选辅助工具，不随技能安装。
+仓库开发 / CI 工具，不随技能安装；交战运行时工具在 `skills/pentest-flow/scripts/`，随技能安装。
 
-## check_artifacts.py
+## check_artifacts.py（薄封装）
+
+运行时实现在 `skills/pentest-flow/scripts/check_artifacts.py`；本文件只做参数转发，供仓库与 CI 使用。
 
 结束前静态格式检查，帮助发现 `plan.md` / `findings.md` 的结构问题。
 
@@ -16,16 +18,41 @@ python3 tools/check_artifacts.py Work/OC-<target>
 # Windows
 python tools/check_artifacts.py Work/OC-<target>
 
+# 开局骨架检查（只查章节、表头、文件与证据目录）
+python3 tools/check_artifacts.py --skeleton Work/OC-<target>
+
+# 历史产物审计（findings 编号、结束检查项数降为 WARN）
+python3 tools/check_artifacts.py --allow-legacy Work/OC-<target>
+
 # 额外扫描本机 /tmp、/var/tmp、/dev/shm 中比 roe.yaml 更新的文件（默认关闭）
 python tools/check_artifacts.py --check-tmp Work/OC-<target>
 ```
 
 检查项：必需章节、账本状态、深度清单、技能加载（表存在且非空；具体加载哪些技能由
 `pentest-flow` 的技能路由信号表判定）、17 类 Web 覆盖清单、5 轮复盘、
-结束检查 12 条、`/tmp` 引用、`report.md`、`confirmed` 证据路径及文件存在性。
-它不检查证据内容真实性。
+结束检查 14 项（1–14，含状态列）、findings `## F-001` 编号、`/tmp` 引用、`report.md`、
+`confirmed` 证据路径及文件存在性。它不检查证据内容真实性。
 
 退出码：`0` = 结构 PASS，`1` = FAIL，`2` = 参数错误。
+
+## new_engagement.py
+
+生成 `Work/OC-<target>/` 骨架。运行时实现在 `skills/pentest-flow/scripts/new_engagement.py`，随技能安装。
+
+```bash
+python3 skills/pentest-flow/scripts/new_engagement.py <target> [--cwd <dir>] [--force]
+```
+
+已存在目标目录时默认拒绝；`--force` 覆盖前备份到 `.new-engagement-backup-<timestamp>/`。
+
+## normalize_work.py
+
+把历史 `findings.md` 的标题编号归一化为 `## F-001`；默认 dry-run，`--apply` 前逐文件备份。只换算编号，不改正文与证据。
+
+```bash
+python3 tools/normalize_work.py <Work 根> --dry-run
+python3 tools/normalize_work.py <Work 根> --apply
+```
 
 ## check_skill_budget.py
 
@@ -101,4 +128,4 @@ python tools/check_data.py --check
 ## 开发 / CI 依赖
 
 - `tools/check_data.py`（P0 新增）需要 **PyYAML** 解析 CVE YAML；只在开发/CI 运行。
-- 运行时脚本（`check_artifacts.py`、`check_skill_budget.py`）仍只用标准库，保持零依赖。
+- 运行时脚本（技能内 `new_engagement.py`、`check_artifacts.py`，仓库 `normalize_work.py`、`check_skill_budget.py`）只用标准库，保持零依赖。
