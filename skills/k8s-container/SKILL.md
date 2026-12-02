@@ -28,7 +28,7 @@ metadata:
 
 - 只做 K8s / 容器 / Node / 云 metadata 的跨层路径；Web/AD 方法仍走对应技能。
 - 单点手法库在 `../pentest-flow/references/_shared/k8s/claude-red-k8s-attacks.md`（808 行）与 `claude-red-container-escape.md`（672 行）；**先看 `## 目录`，按节读，不整读**。
-- 授权按宪法 §14；内核提权、逃逸、目标 RBAC、etcd、云控制面属 L4。
+- 授权按宪法附录 §14（`../pentest-flow/references/constitution-appendix.md`）；内核提权、逃逸、目标 RBAC、etcd、云控制面属 L4。
 
 ## 何时加载
 
@@ -36,7 +36,7 @@ metadata:
 
 ## 入口判定
 
-先分清外部面与 Pod 内：外部看 6443/10250/dashboard/ingress/etcd；Pod 内看 SA token/mount/caps/网络。**先只读，后写**；写操作按 §14 分级。
+先分清外部面与 Pod 内：外部看 6443/10250/dashboard/ingress/etcd；Pod 内看 SA token/mount/caps/网络。**先只读，后写**；写操作按宪法附录 §14 分级。
 
 ## 阶段 1：外部面
 

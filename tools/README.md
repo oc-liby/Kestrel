@@ -93,6 +93,11 @@ python tools/check_data.py --check
 ```
 
 
+## 常见误读
+
+- `routing.generated.md` 的实际路径是 `skills/pentest-flow/references/routing.generated.md`（由 `meta/routing.yaml` 的 `output.file` 指定），不在 `meta/` 下。
+- `android-pentest`、`ctf-crypto`、`exploitation` 等技能的正文是路由层，详细内容在 `skills/pentest-flow/references/_shared/`；它们没有本地 `references/` 目录是正常的，不是断链。
+
 ## 开发 / CI 依赖
 
 - `tools/check_data.py`（P0 新增）需要 **PyYAML** 解析 CVE YAML；只在开发/CI 运行。
