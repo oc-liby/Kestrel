@@ -8,12 +8,21 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).resolve().parent.parent
+        / "skills"
+        / "pentest-flow"
+        / "scripts"
+    ),
+)
 import check_artifacts  # noqa: E402
 
 
@@ -75,6 +84,8 @@ def build_plan(category: str, with_channel: bool) -> str:
 | 10 | j | x | PASS |
 | 11 | k | x | PASS |
 | 12 | l | x | PASS |
+| 13 | m | x | PASS |
+| 14 | n | x | PASS |
 """
 
 
@@ -200,6 +211,8 @@ def build_k8s_plan(with_hyp=True, with_perm=True, hyp_conclusion="进路径 P-01
 | 10 | j | x | PASS |
 | 11 | k | x | PASS |
 | 12 | l | x | PASS |
+| 13 | m | x | PASS |
+| 14 | n | x | PASS |
 """
 
 
@@ -362,6 +375,115 @@ class EnvMapFormatTest(unittest.TestCase):
     def test_blocked_without_attempt_fails(self) -> None:
         issues = self.issues_for(build_env_map(edge_status="blocked"))
         self.assertTrue([i for i in issues if "blocked 但无已尝试" in i], issues)
+
+
+def build_skeleton_plan() -> str:
+    """空骨架 plan：章节与表头齐全，内容为空。"""
+    rows = "\n".join(f"| {i} | - | - |  |" for i in range(1, 15))
+    return f"""## 资产基线
+| 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
+|---|---|---|---|---|
+
+## 攻击面账本
+| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+
+## 技能加载
+| 技能 | 时间 | 触发信号 | 依据 |
+|---|---|---|---|
+
+## 深度清单
+| 方向 | 清单项 | 状态 | 证据/说明 |
+|---|---|---|---|
+
+## 覆盖清单
+| 类别 | 状态 |
+|---|---|
+
+## 复盘
+
+## 结束检查
+| # | 检查项 | 输出 | 状态 |
+|---|---|---|---|
+{rows}
+"""
+
+
+class ArtifactFormatTest(unittest.TestCase):
+    """产物格式：findings 编号、结束检查 14 项、骨架/历史模式。"""
+
+    def lint_work(self, findings_text, plan=None, **kwargs):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "roe.yaml").write_text(
+                'engagement:\n  target: "10.0.0.5"\n', encoding="utf-8"
+            )
+            (work / "findings.md").write_text(findings_text, encoding="utf-8")
+            (work / "evidence").mkdir()
+            (work / "evidence" / "x.txt").write_text("proof\n", encoding="utf-8")
+            (work / "plan.md").write_text(
+                plan or build_plan("rce", with_channel=True), encoding="utf-8"
+            )
+            return check_artifacts.lint(str(work), **kwargs)
+
+    def test_findings_requires_f_dash_format(self) -> None:
+        issues, _ = self.lint_work(
+            "## F1 未授权访问\n- 状态：confirmed\n- 证据：evidence/x.txt\n"
+        )
+        self.assertTrue(
+            [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
+        )
+
+    def test_allow_legacy_downgrades_findings_format(self) -> None:
+        issues, warnings = self.lint_work(
+            "## F1 未授权访问\n- 状态：confirmed\n- 证据：evidence/x.txt\n",
+            allow_legacy=True,
+        )
+        self.assertFalse(
+            [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
+        )
+        self.assertTrue([w for w in warnings if "findings 标题格式" in w], warnings)
+
+    def test_end_check_requires_14_items(self) -> None:
+        plan = build_plan("rce", with_channel=True)
+        plan = plan.replace("| 13 | m | x | PASS |\n", "").replace(
+            "| 14 | n | x | PASS |\n", ""
+        )
+        issues, _ = self.lint_work("# findings\n", plan=plan)
+        self.assertTrue([i for i in issues if "结束检查必须为 14 项" in i], issues)
+
+    def test_end_check_ignores_verification_subsection(self) -> None:
+        plan = build_plan("rce", with_channel=True) + "\n### 验证工具\n\nFAIL: 示例\n"
+        issues, _ = self.lint_work("# findings\n", plan=plan)
+        self.assertFalse([i for i in issues if "结束检查存在 FAIL 项" in i], issues)
+
+    def test_skeleton_accepts_empty_template(self) -> None:
+        issues, _ = self.lint_work(
+            "# findings\n", plan=build_skeleton_plan(), skeleton=True
+        )
+        self.assertEqual(issues, [])
+
+    def test_wrapper_forwards_arguments(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "roe.yaml").write_text(
+                'engagement:\n  target: "10.0.0.5"\n', encoding="utf-8"
+            )
+            (work / "findings.md").write_text("# findings\n", encoding="utf-8")
+            (work / "evidence").mkdir()
+            (work / "plan.md").write_text(build_skeleton_plan(), encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "check_artifacts.py"),
+                    "--skeleton",
+                    str(work),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("SKELETON PASS", result.stdout)
 
 
 if __name__ == "__main__":
