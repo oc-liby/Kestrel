@@ -45,15 +45,6 @@ python3 skills/pentest-flow/scripts/new_engagement.py <target> [--cwd <dir>] [--
 
 已存在目标目录时默认拒绝；`--force` 覆盖前备份到 `.new-engagement-backup-<timestamp>/`。
 
-## normalize_work.py
-
-把历史 `findings.md` 的标题编号归一化为 `## F-001`；默认 dry-run，`--apply` 前逐文件备份。只换算编号，不改正文与证据。
-
-```bash
-python3 tools/normalize_work.py <Work 根> --dry-run
-python3 tools/normalize_work.py <Work 根> --apply
-```
-
 ## check_skill_budget.py
 
 检查 `skills/ai-mcp-security` 与 `skills/post-exploitation` 新增参考文件的行数预算，并校验 `[Sxx]` 来源 ID 是否有断链。
@@ -128,4 +119,4 @@ python tools/check_data.py --check
 ## 开发 / CI 依赖
 
 - `tools/check_data.py`（P0 新增）需要 **PyYAML** 解析 CVE YAML；只在开发/CI 运行。
-- 运行时脚本（技能内 `new_engagement.py`、`check_artifacts.py`，仓库 `normalize_work.py`、`check_skill_budget.py`）只用标准库，保持零依赖。
+- 运行时脚本（技能内 `new_engagement.py`、`check_artifacts.py`，仓库 `check_skill_budget.py`）只用标准库，保持零依赖。
