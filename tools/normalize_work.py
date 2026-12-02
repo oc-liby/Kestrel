@@ -15,7 +15,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-LEGACY_TITLE = re.compile(r"^##\s+F(\d+)(.*)$", re.M)
+LEGACY_TITLE = re.compile(r"^##\s+F-?(\d+)(.*)$", re.M)
 NORMALIZED_TITLE = re.compile(r"^##\s+F-\d{3,}\b", re.M)
 ANY_F_TITLE = re.compile(r"^##\s+F.*$", re.M)
 
@@ -28,7 +28,8 @@ def normalize_findings(text):
         lineno = text.count("\n", 0, match.start()) + 1
         old = match.group(0)
         new = "## F-%03d%s" % (int(match.group(1)), match.group(2))
-        changes.append((lineno, old, new))
+        if new != old:
+            changes.append((lineno, old, new))
         return new
 
     return LEGACY_TITLE.sub(repl, text), changes

@@ -434,6 +434,14 @@ class ArtifactFormatTest(unittest.TestCase):
             [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
         )
 
+    def test_f01_requires_padding(self) -> None:
+        issues, _ = self.lint_work(
+            "## F-01 标题\n- 状态：confirmed\n- 证据：evidence/x.txt\n"
+        )
+        self.assertTrue(
+            [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
+        )
+
     def test_allow_legacy_downgrades_findings_format(self) -> None:
         issues, warnings = self.lint_work(
             "## F1 未授权访问\n- 状态：confirmed\n- 证据：evidence/x.txt\n",

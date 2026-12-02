@@ -23,13 +23,22 @@ class NormalizeFindingsTest(unittest.TestCase):
         self.assertIn("## F-012 标题", new_text)
         self.assertIn("## F-001. 标题", new_text)
 
+    def test_f01_converted(self):
+        new_text, _ = normalize_work.normalize_findings("## F-01 标题\n## F-02 标题\n")
+        self.assertIn("## F-001 标题", new_text)
+        self.assertIn("## F-002 标题", new_text)
+
+    def test_f1_with_dash_converted(self):
+        new_text, _ = normalize_work.normalize_findings("## F-1 标题\n")
+        self.assertIn("## F-001 标题", new_text)
+
     def test_already_normalized_unchanged(self):
-        text = "## F-001 标题\n## F-abc\n## F-1\n"
+        text = "## F-001 标题\n## F-abc\n"
         new_text, changes = normalize_work.normalize_findings(text)
         self.assertEqual(new_text, text)
         self.assertEqual(changes, [])
         skipped = normalize_work.skipped_titles(text)
-        self.assertEqual(len(skipped), 2, skipped)
+        self.assertEqual(len(skipped), 1, skipped)
 
     def test_idempotent(self):
         once, _ = normalize_work.normalize_findings("## F1\n## F12 x\n")
