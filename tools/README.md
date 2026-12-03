@@ -45,6 +45,19 @@ python3 skills/pentest-flow/scripts/new_engagement.py <target> [--cwd <dir>] [--
 
 已存在目标目录时默认拒绝；`--force` 覆盖前备份到 `.new-engagement-backup-<timestamp>/`。
 
+## plan_edit.py
+
+按 `##` 章节更新 `plan.md` 的表格。运行时实现在 `skills/pentest-flow/scripts/plan_edit.py`，随技能安装。
+
+```bash
+python3 skills/pentest-flow/scripts/plan_edit.py append-row \
+  --section "## 攻击面账本" --row "| 16 | ... |" --file Work/OC-<target>/plan.md
+python3 skills/pentest-flow/scripts/plan_edit.py set-row \
+  --section "## 结束检查" --key 5 --row "| 5 | ... | PASS |" --file Work/OC-<target>/plan.md
+```
+
+只操作章节内第一张表，保留原行尾；章节/表格/行不存在或 key 多义时退出 1。
+
 ## check_skill_budget.py
 
 检查 `skills/ai-mcp-security` 与 `skills/post-exploitation` 新增参考文件的行数预算，并校验 `[Sxx]` 来源 ID 是否有断链。
@@ -119,4 +132,4 @@ python tools/check_data.py --check
 ## 开发 / CI 依赖
 
 - `tools/check_data.py`（P0 新增）需要 **PyYAML** 解析 CVE YAML；只在开发/CI 运行。
-- 运行时脚本（技能内 `new_engagement.py`、`check_artifacts.py`，仓库 `check_skill_budget.py`）只用标准库，保持零依赖。
+- 运行时脚本（技能内 `new_engagement.py`、`check_artifacts.py`、`plan_edit.py`，仓库 `check_skill_budget.py`）只用标准库，保持零依赖。
