@@ -74,6 +74,12 @@ tables:
     columns: ["#", "身份/凭据", "类型", "来源", "可达范围", "当前层", "权限", "证据", "状态", "下一步"]
     status_column: "状态"
     statuses: [untested, testing, confirmed, candidate, negative, blocked, n/a]
+    evidence_column: "证据"
+    evidence_statuses: [confirmed, candidate, negative]
+    evidence_pattern: '^evidence/'
+    blocked_markers: ["已尝试", "尝试过", "被拒", "拒绝", "阻断", "无凭据", "Gate 关闭"]
+    pending_statuses: [untested, testing]
+    next_action_column: "下一步"
   end_check:
     heading: "## 结束检查"
     columns: ["#", "检查项", "输出", "状态"]
@@ -177,6 +183,10 @@ rules:
     detector: env_map_tables
     stages: [active, end]
     severity: {active: warn, end: fail}
+  - id: structure.asset_baseline.coverage
+    detector: asset_baseline_coverage
+    stages: [active, end]
+    severity: {active: warn, end: fail}
 
   - id: table.attack_ledger.status_enum
     detector: table_status_enum
@@ -237,6 +247,26 @@ rules:
     detector: hypothesis_conclusion_ref
     stages: [active, end]
     severity: {active: fail, end: fail}
+  - id: table.hypothesis.status_enum
+    detector: table_status_enum
+    params: {table: hypothesis}
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: table.permission_ledger.status_enum
+    detector: table_status_enum
+    params: {table: permission_ledger}
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: table.permission_ledger.evidence_path
+    detector: table_evidence_path
+    params: {table: permission_ledger}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.permission_ledger.blocked_attempts
+    detector: table_blocked_attempts
+    params: {table: permission_ledger}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
 
   - id: findings.id.format
     detector: findings_id_format

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """artifact-contract.yaml 的结构校验。"""
 
+import sys
 import unittest
 from pathlib import Path
 
@@ -9,6 +10,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "meta" / "artifact-contract.yaml"
+sys.path.insert(0, str(ROOT / "skills" / "pentest-flow" / "scripts"))
+import check_artifacts  # noqa: E402
 STAGES = {"skeleton", "active", "end"}
 SEVERITIES = {"ignore", "warn", "fail"}
 
@@ -56,6 +59,10 @@ class ContractStructureTest(unittest.TestCase):
             self.contract["plan"]["template_placeholders"],
             ["{{TARGET}}", "{{DATE}}", "{{TIME}}"],
         )
+
+    def test_detector_registry_covers_contract(self):
+        contract_detectors = {rule["detector"] for rule in self.rules}
+        self.assertEqual(contract_detectors, set(check_artifacts.DETECTORS))
 
 
 if __name__ == "__main__":

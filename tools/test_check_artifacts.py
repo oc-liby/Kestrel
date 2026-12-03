@@ -681,5 +681,364 @@ class ContractFrameworkTest(unittest.TestCase):
             self.assertIn("review.rounds", {f.rule_id for f in fails_end})
 
 
+BASE_PLAN = """<!-- artifact_contract: 2 -->
+# 交战计划 — 10.0.0.5
+
+## 资产基线
+
+| 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
+|---|---|---|---|---|
+| 80 | http | demo 1.0 | demo | evidence/src/x.txt |
+
+## 攻击面账本
+
+| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |
+
+## 深度清单
+
+| 方向 | 清单项 | 状态 | 证据/说明 |
+|---|---|---|---|
+| 认证 | A1 | done | evidence/src/x.txt |
+
+## 覆盖清单
+
+| 类别 | 状态 |
+|---|---|
+| sqli | negative |
+| xss | negative |
+| csrf | negative |
+| idor | negative |
+| auth_bypass | negative |
+| file_upload | negative |
+| path_traversal | negative |
+| ssrf | negative |
+| xxe | negative |
+| ssti | negative |
+| deserialization | negative |
+| request_smuggling | negative |
+| race_condition | negative |
+| info_disclosure | negative |
+| business_logic | negative |
+| default_credential | negative |
+| cve | negative |
+
+## 假设
+
+| # | 来源 | 攻击面 | 漏洞类 | 身份路径 | 可观察信号 | 验证方法 | 预期证据 | 状态 | 结论 |
+|---|---|---|---|---|---|---|---|---|---|
+
+## 技能加载
+
+| 技能 | 时间 | 触发信号 | 依据 |
+|---|---|---|---|
+| pentest-flow | 10:00 | 开始 | 主流程 |
+
+## 复盘
+
+- 轮次 1：[扩展-X1 JS] /x ｜ [核对-A 资产] 账本 #1 → 通过
+- 轮次 2：[扩展-X2 源码] /x ｜ [核对-B 接口] 账本 #1 → 通过
+- 轮次 3：[扩展-X3 文档] /x ｜ [核对-C 类别] 账本 #1 → 通过
+- 轮次 4：[扩展-X4 同类] /x ｜ [核对-D negative] 账本 #1 → 通过
+- 轮次 5：[扩展-X5 版本] /x ｜ [核对-E blocked] 账本 #1 → 通过
+
+## 结束检查
+
+| # | 检查项 | 输出 | 状态 |
+|---|---|---|---|
+| 1 | - | - | PASS |
+| 2 | - | - | PASS |
+| 3 | - | - | PASS |
+| 4 | - | - | PASS |
+| 5 | - | - | PASS |
+| 6 | - | - | PASS |
+| 7 | - | - | PASS |
+| 8 | - | - | PASS |
+| 9 | - | - | PASS |
+| 10 | - | - | PASS |
+| 11 | - | - | PASS |
+| 12 | - | - | PASS |
+| 13 | - | - | PASS |
+| 14 | - | - | PASS |
+
+### 验证工具
+
+（结束前运行 `scripts/check_artifacts.py <Work/OC-target>`，把命令与输出贴在这里。）
+
+## 下一步 3 个动作
+"""
+
+BASE_FINDINGS = """# findings
+
+## F-001 标题 — confirmed
+
+- 目标：10.0.0.5
+- 路径/参数：/x
+- 风险：信息
+- 请求：`GET /x`
+- 响应：`200`
+- 证据：evidence/src/x.txt
+- 状态：confirmed
+"""
+
+BASE_ROE = 'contract_version: 2\nengagement:\n  target: "10.0.0.5"\n'
+
+
+def _read(work, name):
+    return (work / name).read_text(encoding="utf-8")
+
+
+def _write(work, name, text):
+    (work / name).write_text(text, encoding="utf-8")
+
+
+def _replace_plan(work, old, new):
+    plan = _read(work, "plan.md")
+    if old not in plan:
+        raise AssertionError("mutation target not found: %r" % old[:60])
+    _write(work, "plan.md", plan.replace(old, new, 1))
+
+
+def _insert_permission(work, row):
+    table = """## 权限账本
+
+| # | 身份/凭据 | 类型 | 来源 | 可达范围 | 当前层 | 权限 | 证据 | 状态 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+%s
+
+## 技能加载""" % row
+    _replace_plan(work, "## 技能加载", table)
+
+
+def _set_status(work, table, value):
+    if table == "attack_ledger":
+        _replace_plan(
+            work,
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | %s | evidence/src/x.txt | - |" % value,
+        )
+    elif table == "deep_checklist":
+        _replace_plan(
+            work,
+            "| 认证 | A1 | done | evidence/src/x.txt |",
+            "| 认证 | A1 | %s | evidence/src/x.txt |" % value,
+        )
+    elif table == "web_coverage":
+        _replace_plan(work, "| sqli | negative |", "| sqli | %s |" % value)
+    elif table == "hypothesis":
+        row = "| H-01 | 账本 #1 | /x | rce | 无 | 回显 | id | evidence/src/x.txt | %s | - |" % value
+        _replace_plan(
+            work,
+            "| # | 来源 | 攻击面 | 漏洞类 | 身份路径 | 可观察信号 | 验证方法 | 预期证据 | 状态 | 结论 |\n|---|---|---|---|---|---|---|---|---|---|",
+            "| # | 来源 | 攻击面 | 漏洞类 | 身份路径 | 可观察信号 | 验证方法 | 预期证据 | 状态 | 结论 |\n|---|---|---|---|---|---|---|---|---|---|\n" + row,
+        )
+    elif table == "permission_ledger":
+        _insert_permission(
+            work,
+            "| 1 | x | token | - | ns | pod | list | evidence/src/x.txt | %s | - |" % value,
+        )
+    else:
+        raise AssertionError("unsupported status table: " + table)
+
+
+def _set_ledger_evidence(work, evidence):
+    _replace_plan(
+        work,
+        "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+        "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | %s | - |" % evidence,
+    )
+
+
+def _set_permission_evidence(work, evidence):
+    _insert_permission(
+        work,
+        "| 1 | x | token | - | ns | pod | list | %s | confirmed | - |" % evidence,
+    )
+
+
+def _set_ledger_blocked(work):
+    _replace_plan(
+        work,
+        "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+        "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | blocked | - | - |",
+    )
+
+
+def _set_permission_blocked(work):
+    _insert_permission(
+        work,
+        "| 1 | x | token | - | ns | pod | list | - | blocked | - |",
+    )
+
+
+def _set_ledger_category(work, category):
+    _replace_plan(
+        work,
+        "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+        "| 1 | 10.0.0.5 | 80 | http | /x | GET | %s | confirmed | evidence/src/x.txt | - |" % category,
+    )
+
+
+def _write_attack_path(work, with_ref):
+    row = "| P-01 | 80 /x（账本 #99） | - | cluster | - | evidence/src/x.txt | confirmed | x |"
+    text = "## 路径\n\n| # | 入口 | 中间节点 | 目标 | 所需权限/凭据 | 证据 | 状态 | 影响 |\n|---|---|---|---|---|---|---|---|\n" + row + "\n"
+    _write(work, "attack-path.md", text)
+
+
+def _add_hypothesis(work, conclusion):
+    row = "| H-01 | 账本 #1 | /x | rce | 无 | 回显 | id | evidence/src/x.txt | confirmed | %s |" % conclusion
+    _replace_plan(
+        work,
+        "| # | 来源 | 攻击面 | 漏洞类 | 身份路径 | 可观察信号 | 验证方法 | 预期证据 | 状态 | 结论 |\n|---|---|---|---|---|---|---|---|---|---|",
+        "| # | 来源 | 攻击面 | 漏洞类 | 身份路径 | 可观察信号 | 验证方法 | 预期证据 | 状态 | 结论 |\n|---|---|---|---|---|---|---|---|---|---|\n" + row,
+    )
+
+
+def _set_review(work, text):
+    plan = _read(work, "plan.md")
+    start = plan.index("## 复盘")
+    end = plan.index("## 结束检查")
+    _write(work, "plan.md", plan[:start] + "## 复盘\n\n" + text + "\n\n" + plan[end:])
+
+
+def mutate(work, rule):
+    detector = rule["detector"]
+    params = rule.get("params") or {}
+    if detector == "file_exists":
+        (work / params["file"]).unlink()
+    elif detector == "section_required":
+        _replace_plan(work, "## 资产基线\n", "## 资料基线\n")
+    elif detector == "section_conditional":
+        _replace_plan(work, "## 假设\n", "## 假说\n")
+    elif detector == "table_header":
+        _replace_plan(
+            work,
+            "| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |",
+            "| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 |",
+        )
+    elif detector == "table_nonempty":
+        _replace_plan(work, "| pentest-flow | 10:00 | 开始 | 主流程 |", "")
+    elif detector == "table_status_enum":
+        _set_status(work, params["table"], "bogus")
+    elif detector == "table_status_filled":
+        _set_status(work, "web_coverage", "")
+    elif detector == "table_pending":
+        _set_status(
+            work,
+            params["table"],
+            "untested" if params["table"] == "attack_ledger" else "todo",
+        )
+    elif detector == "table_evidence_path":
+        if params["table"] == "permission_ledger":
+            _set_permission_evidence(work, "405")
+        else:
+            _set_ledger_evidence(work, "405")
+    elif detector == "table_blocked_attempts":
+        if params["table"] == "permission_ledger":
+            _set_permission_blocked(work)
+        else:
+            _set_ledger_blocked(work)
+    elif detector == "table_next_action":
+        _set_status(work, "attack_ledger", "untested")
+    elif detector == "table_category_required":
+        _replace_plan(work, "| sqli | negative |\n", "")
+    elif detector == "table_cross_ref":
+        _write_attack_path(work, True)
+    elif detector == "hypothesis_conclusion_ref":
+        _add_hypothesis(work, "P-99")
+    elif detector == "channel_required":
+        _set_ledger_category(work, "RCE")
+    elif detector == "k8s_artifacts":
+        _replace_plan(
+            work,
+            "| pentest-flow | 10:00 | 开始 | 主流程 |",
+            "| pentest-flow | 10:00 | 开始 | 主流程 |\n| k8s-container | 10:01 | 6443 | 强制 |",
+        )
+    elif detector == "attack_path_table":
+        _set_ledger_category(work, "RCE")
+    elif detector == "env_map_tables":
+        _set_ledger_category(work, "RCE")
+    elif detector == "asset_baseline_coverage":
+        _replace_plan(
+            work,
+            "| 80 | http | demo 1.0 | demo | evidence/src/x.txt |",
+            "| 80 | http | demo 1.0 | demo | evidence/src/x.txt |\n| 81 | http | demo | demo | evidence/src/x.txt |",
+        )
+    elif detector == "findings_id_format":
+        _write(work, "findings.md", BASE_FINDINGS.replace("## F-001", "## F1"))
+    elif detector == "findings_id_unique":
+        _write(work, "findings.md", BASE_FINDINGS + "\n## F-001 重复 — confirmed\n- 证据：evidence/src/x.txt\n")
+    elif detector == "findings_confirmed_evidence":
+        _write(work, "findings.md", BASE_FINDINGS.replace("- 证据：evidence/src/x.txt\n", ""))
+    elif detector == "findings_evidence_exists":
+        _write(work, "findings.md", BASE_FINDINGS.replace("evidence/src/x.txt", "evidence/src/missing.txt"))
+    elif detector == "end_check_table":
+        _replace_plan(work, "## 结束检查", "## 结束检查X")
+    elif detector == "end_check_items":
+        _replace_plan(work, "| 14 | - | - | PASS |\n", "")
+    elif detector == "end_check_status_enum":
+        _replace_plan(work, "| 1 | - | - | PASS |", "| 1 | - | - | DONE |")
+    elif detector == "end_check_status_filled":
+        _replace_plan(work, "| 1 | - | - | PASS |", "| 1 | - | - |  |")
+    elif detector == "end_check_no_fail":
+        _replace_plan(work, "| 1 | - | - | PASS |", "| 1 | - | - | FAIL |")
+    elif detector == "review_rounds":
+        _set_review(work, "")
+    elif detector == "review_structure":
+        _set_review(
+            work,
+            "\n".join(
+                "- 轮次 %d：[扩展-X1 JS] 无 ｜ [核对-A 资产] 无" % i
+                for i in range(1, 6)
+            ),
+        )
+    elif detector == "review_path_refs":
+        _set_review(
+            work,
+            BASE_PLAN.split("## 复盘\n\n", 1)[1].split("\n\n## 结束检查", 1)[0]
+            + "\n- 轮次 6：[扩展-X1 JS] /admin ｜ [核对-A 资产] #1 → 通过",
+        )
+    elif detector == "no_report_md":
+        _write(work, "report.md", "# report\n")
+    elif detector == "no_tmp_paths":
+        plan = _read(work, "plan.md")
+        _write(work, "plan.md", plan + "\n- /tmp/evil\n")
+    elif detector == "legacy_version":
+        _replace_plan(work, "<!-- artifact_contract: 2 -->\n", "")
+    else:
+        raise AssertionError("no mutator for detector: " + detector)
+
+
+class RuleMatrixTest(unittest.TestCase):
+    def test_every_rule_has_hit_and_silent_case(self):
+        contract = check_artifacts.load_contract(check_artifacts.CONTRACT_PATH)
+        for rule in contract["rules"]:
+            if rule["detector"] == "findings_hash_verify":
+                continue
+            if "end" in rule["stages"]:
+                stage = "end"
+            elif "active" in rule["stages"]:
+                stage = "active"
+            else:
+                stage = "skeleton"
+            with tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                (work / "evidence" / "src").mkdir(parents=True)
+                (work / "evidence" / "src" / "x.txt").write_text("proof\n", encoding="utf-8")
+                _write(work, "plan.md", BASE_PLAN)
+                _write(work, "findings.md", BASE_FINDINGS)
+                _write(work, "roe.yaml", BASE_ROE)
+                ctx = check_artifacts.build_context(str(work), stage=stage)
+                fails, warns = check_artifacts.run_rules(ctx)
+                ids = {finding.rule_id for finding in fails + warns}
+                self.assertNotIn(rule["id"], ids, "base should pass: " + rule["id"])
+                mutate(work, rule)
+                ctx = check_artifacts.build_context(str(work), stage=stage)
+                fails, warns = check_artifacts.run_rules(ctx)
+                ids = {finding.rule_id for finding in fails + warns}
+                self.assertIn(rule["id"], ids, "mutation should hit: " + rule["id"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
