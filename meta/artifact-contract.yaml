@@ -1,0 +1,307 @@
+schema_version: 1
+
+contract_version: 2
+stages: [skeleton, active, end]
+
+products:
+  files:
+    - {name: roe.yaml, required: true, when: always}
+    - {name: plan.md, required: true, when: always}
+    - {name: findings.md, required: true, when: always}
+    - {name: attack-path.md, required: false, when: has_exec}
+    - {name: env-map.md, required: false, when: has_exec}
+    - {name: approvals.md, required: false, when: has_approval}
+    - {name: cleanup.md, required: false, when: has_target_changes}
+    - {name: notes.md, required: false, when: never}
+    - {name: challenges.md, required: false, when: has_challenges}
+    - {name: topology.md, required: false, when: never}
+    - {name: evidence/, required: true, when: always}
+  forbidden: [report.md]
+
+plan:
+  version_marker: 'artifact_contract: 2'
+  template_placeholders: ["{{TARGET}}", "{{DATE}}", "{{TIME}}"]
+  required_sections:
+    - "## 资产基线"
+    - "## 攻击面账本"
+    - "## 深度清单"
+    - "## 覆盖清单"
+    - "## 技能加载"
+    - "## 复盘"
+    - "## 结束检查"
+  conditional_sections:
+    - {heading: "## 假设", when: has_candidate_path}
+    - {heading: "## 权限账本", when: has_identity}
+    - {heading: "## 通道判定", when: has_exec}
+    - {heading: "## 环境图摘要", when: has_exec}
+    - {heading: "## 交接块", when: has_handoff}
+
+tables:
+  attack_ledger:
+    heading: "## 攻击面账本"
+    columns: ["#", "资产", "端口", "服务", "接口/参数", "方法", "类别", "状态", "证据", "下一步"]
+    status_column: "状态"
+    statuses: [untested, testing, confirmed, candidate, negative, blocked, n/a]
+    evidence_column: "证据"
+    evidence_statuses: [confirmed, negative, candidate]
+    evidence_pattern: '^evidence/'
+    blocked_markers: ["已尝试", "尝试过", "被拒", "拒绝", "阻断", "无凭据", "Gate 关闭"]
+    pending_statuses: [untested, testing]
+    next_action_column: "下一步"
+  deep_checklist:
+    heading: "## 深度清单"
+    columns: ["方向", "清单项", "状态", "证据/说明"]
+    status_column: "状态"
+    statuses: [todo, doing, done, n/a, blocked]
+    pending_statuses: [todo, doing]
+  web_coverage:
+    heading: "## 覆盖清单"
+    columns: ["类别", "状态"]
+    status_column: "状态"
+    statuses: [confirmed, candidate, negative, blocked, not_applicable]
+  hypothesis:
+    heading: "## 假设"
+    columns: ["#", "来源", "攻击面", "漏洞类", "身份路径", "可观察信号", "验证方法", "预期证据", "状态", "结论"]
+    status_column: "状态"
+    statuses: [untested, testing, confirmed, negative, blocked]
+  skill_loading:
+    heading: "## 技能加载"
+    columns: ["技能", "时间", "触发信号", "依据"]
+  permission_ledger:
+    heading: "## 权限账本"
+    columns: ["#", "身份/凭据", "类型", "来源", "可达范围", "当前层", "权限", "证据", "状态", "下一步"]
+    status_column: "状态"
+    statuses: [untested, testing, confirmed, candidate, negative, blocked, n/a]
+  end_check:
+    heading: "## 结束检查"
+    columns: ["#", "检查项", "输出", "状态"]
+    status_column: "状态"
+    statuses: [PASS, FAIL, N/A, 待]
+  env_map_nodes:
+    heading: "## 节点"
+    columns: ["ID", "类型", "地址", "归属", "版本/指纹", "权限", "凭据", "状态", "证据"]
+    status_column: "状态"
+    statuses: [untested, testing, confirmed, candidate, negative, blocked, n/a]
+  env_map_edges:
+    heading: "## 边"
+    columns: ["ID", "从 → 到", "类型", "条件", "状态", "证据"]
+    status_column: "状态"
+    statuses: [untested, testing, confirmed, candidate, negative, blocked, n/a]
+  env_map_targets:
+    heading: "## 目标"
+    columns: ["ID", "目标", "位置", "通向它的边", "状态"]
+    status_column: "状态"
+    statuses: [untested, confirmed, blocked]
+  attack_path:
+    heading: "## 路径"
+    columns: ["#", "入口", "中间节点", "目标", "所需权限/凭据", "证据", "状态", "影响"]
+    status_column: "状态"
+    statuses: [confirmed, candidate, blocked, n/a]
+
+web_categories:
+  [sqli, xss, csrf, idor, auth_bypass, file_upload, path_traversal, ssrf, xxe,
+   ssti, deserialization, request_smuggling, race_condition, info_disclosure,
+   business_logic, default_credential, cve]
+
+findings:
+  id_pattern: '^##\s+F-\d{3,}\b'
+  statuses: [confirmed, candidate, negative, blocked]
+  evidence_pattern: '^evidence/'
+
+end_check:
+  items: 14
+  statuses: [PASS, FAIL, N/A, 待]
+
+legacy:
+  version: 1
+  message: "产物未声明契约版本，按 v1 宽松规则审计"
+  overrides:
+    structure.section.conditional: warn
+    structure.k8s.artifacts: warn
+    table.web_coverage.status_filled: ignore
+    table.attack_ledger.evidence_path: ignore
+    table.attack_ledger.blocked_attempts: ignore
+    findings.id.format: warn
+    end_check.items: warn
+    end_check.status_filled: ignore
+    review.rounds: warn
+
+rules:
+  - id: structure.plan.exists
+    detector: file_exists
+    stages: [skeleton, active, end]
+    severity: {skeleton: fail, active: fail, end: fail}
+    params: {file: plan.md}
+  - id: structure.roe.exists
+    detector: file_exists
+    stages: [skeleton, active, end]
+    severity: {skeleton: fail, active: fail, end: fail}
+    params: {file: roe.yaml}
+  - id: structure.findings.exists
+    detector: file_exists
+    stages: [skeleton, active, end]
+    severity: {skeleton: fail, active: fail, end: fail}
+    params: {file: findings.md}
+  - id: structure.section.required
+    detector: section_required
+    stages: [skeleton, active, end]
+    severity: {skeleton: fail, active: fail, end: fail}
+  - id: structure.section.conditional
+    detector: section_conditional
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: structure.table.header
+    detector: table_header
+    stages: [skeleton, active, end]
+    severity: {skeleton: fail, active: fail, end: fail}
+  - id: structure.skill_loading.nonempty
+    detector: table_nonempty
+    stages: [skeleton, active, end]
+    severity: {skeleton: ignore, active: warn, end: fail}
+    params: {table: skill_loading}
+  - id: structure.channel_required
+    detector: channel_required
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: structure.k8s.artifacts
+    detector: k8s_artifacts
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: structure.attack_path.table
+    detector: attack_path_table
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: structure.env_map.tables
+    detector: env_map_tables
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+
+  - id: table.attack_ledger.status_enum
+    detector: table_status_enum
+    params: {table: attack_ledger}
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: table.deep_checklist.status_enum
+    detector: table_status_enum
+    params: {table: deep_checklist}
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: table.web_coverage.status_enum
+    detector: table_status_enum
+    params: {table: web_coverage}
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: table.attack_ledger.pending
+    detector: table_pending
+    params: {table: attack_ledger}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.deep_checklist.pending
+    detector: table_pending
+    params: {table: deep_checklist}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.web_coverage.status_filled
+    detector: table_status_filled
+    params: {table: web_coverage}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.attack_ledger.evidence_path
+    detector: table_evidence_path
+    params: {table: attack_ledger}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.attack_ledger.blocked_attempts
+    detector: table_blocked_attempts
+    params: {table: attack_ledger}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.attack_ledger.next_action
+    detector: table_next_action
+    params: {table: attack_ledger}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.attack_ledger.category_required
+    detector: table_category_required
+    params: {table: web_coverage, categories_from: web_categories}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.attack_path.cross_ref
+    detector: table_cross_ref
+    params: {table: attack_path, target_table: attack_ledger}
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: table.hypothesis.conclusion_ref
+    detector: hypothesis_conclusion_ref
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+
+  - id: findings.id.format
+    detector: findings_id_format
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: findings.id.unique
+    detector: findings_id_unique
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: findings.confirmed.evidence
+    detector: findings_confirmed_evidence
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: findings.evidence.exists
+    detector: findings_evidence_exists
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: findings.hash.verify
+    detector: findings_hash_verify
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+    params: {opt_in: true}
+
+  - id: end_check.table
+    detector: end_check_table
+    stages: [skeleton, active, end]
+    severity: {skeleton: fail, active: warn, end: fail}
+  - id: end_check.items
+    detector: end_check_items
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: end_check.status_enum
+    detector: end_check_status_enum
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: end_check.status_filled
+    detector: end_check_status_filled
+    stages: [end]
+    severity: {end: fail}
+  - id: end_check.no_fail
+    detector: end_check_no_fail
+    stages: [end]
+    severity: {end: fail}
+
+  - id: review.rounds
+    detector: review_rounds
+    stages: [end]
+    severity: {end: fail}
+  - id: review.structure
+    detector: review_structure
+    stages: [end]
+    severity: {end: fail}
+  - id: review.path_refs
+    detector: review_path_refs
+    stages: [end]
+    severity: {end: fail}
+
+  - id: products.no_report_md
+    detector: no_report_md
+    stages: [skeleton, active, end]
+    severity: {skeleton: fail, active: fail, end: fail}
+  - id: products.no_tmp_paths
+    detector: no_tmp_paths
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+
+  - id: legacy.version
+    detector: legacy_version
+    stages: [active, end]
+    severity: {active: warn, end: warn}
