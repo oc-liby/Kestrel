@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -906,7 +907,11 @@ def mutate(work, rule):
     detector = rule["detector"]
     params = rule.get("params") or {}
     if detector == "file_exists":
-        (work / params["file"]).unlink()
+        path = work / params["file"]
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
     elif detector == "section_required":
         _replace_plan(work, "## 资产基线\n", "## 资料基线\n")
     elif detector == "section_conditional":
@@ -1006,8 +1011,69 @@ def mutate(work, rule):
         _write(work, "plan.md", plan + "\n- /tmp/evil\n")
     elif detector == "legacy_version":
         _replace_plan(work, "<!-- artifact_contract: 2 -->\n", "")
+    elif detector == "version_conflict":
+        _write(
+            work,
+            "roe.yaml",
+            BASE_ROE.replace("contract_version: 2", "contract_version: 1"),
+        )
     else:
         raise AssertionError("no mutator for detector: " + detector)
+
+
+class LegacyAndRegressionTest(unittest.TestCase):
+    def make_work(self, tmp, plan_text):
+        work = Path(tmp)
+        (work / "evidence" / "src").mkdir(parents=True)
+        (work / "evidence" / "src" / "x.txt").write_text("proof\n", encoding="utf-8")
+        _write(work, "plan.md", plan_text)
+        _write(work, "findings.md", BASE_FINDINGS)
+        _write(work, "roe.yaml", BASE_ROE)
+        return work
+
+    def test_missing_column_does_not_cascade(self):
+        plan = BASE_PLAN.replace(
+            "| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |",
+            "| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 下一步 |",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            ids = {finding.rule_id for finding in fails + warns}
+            self.assertIn("structure.table.header", ids)
+            self.assertNotIn("table.attack_ledger.evidence_path", ids)
+            self.assertNotIn("table.attack_ledger.blocked_attempts", ids)
+
+    def test_non_web_target_skips_category_required(self):
+        plan = BASE_PLAN.replace(
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+            "| 1 | 10.0.0.5 | 80 | ssh | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+        ).replace("| sqli | negative |\n", "")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            ids = {finding.rule_id for finding in fails + warns}
+            self.assertNotIn("table.attack_ledger.category_required", ids)
+
+    def test_legacy_historical_end_has_no_fail(self):
+        plan = BASE_PLAN.replace("<!-- artifact_contract: 2 -->\n", "")
+        old_permission = """## 权限账本
+
+| # | 身份 | 权限 | 当前层 | 状态 |
+|---|---|---|---|---|
+| 1 | x | user | host | confirmed |
+
+## 技能加载"""
+        plan = plan.replace("## 技能加载", old_permission, 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            ids = {finding.rule_id for finding in fails + warns}
+            self.assertIn("legacy.version", ids)
+            self.assertEqual(fails, [])
 
 
 class RuleMatrixTest(unittest.TestCase):

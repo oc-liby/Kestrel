@@ -96,6 +96,12 @@ class PlanEditTest(unittest.TestCase):
             self.assertIn("| 2 | y | 443 | untested |\r\n", new_text)
             self.assertNotIn("\n", new_text.replace("\r\n", ""))
 
+    def test_plan_edit_reads_contract_sections(self):
+        contract = plan_edit.load_contract()
+        plan_edit.validate_section("## 攻击面账本", contract)
+        with self.assertRaises(ValueError):
+            plan_edit.validate_section("## 不存在", contract)
+
     def test_other_sections_unchanged(self):
         new_text, _ = plan_edit.set_row(
             PLAN, "## 结束检查", "1", "| 1 | a | x | N/A |"

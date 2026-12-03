@@ -39,6 +39,9 @@ plan:
     - "## 下一步 3 个动作"
 
 tables:
+  asset_baseline:
+    heading: "## 资产基线"
+    columns: ["端口", "服务", "版本", "标题/技术栈", "证据"]
   attack_ledger:
     heading: "## 攻击面账本"
     columns: ["#", "资产", "端口", "服务", "接口/参数", "方法", "类别", "状态", "证据", "下一步"]
@@ -105,6 +108,9 @@ tables:
     columns: ["#", "入口", "中间节点", "目标", "所需权限/凭据", "证据", "状态", "影响"]
     status_column: "状态"
     statuses: [confirmed, candidate, blocked, n/a]
+    evidence_column: "证据"
+    evidence_statuses: [confirmed, candidate]
+    blocked_markers: ["已尝试", "尝试过", "被拒", "拒绝", "阻断", "无凭据"]
 
 web_categories:
   [sqli, xss, csrf, idor, auth_bypass, file_upload, path_traversal, ssrf, xxe,
@@ -127,6 +133,11 @@ legacy:
     structure.section.conditional: warn
     structure.table.header: warn
     structure.k8s.artifacts: warn
+    structure.skill_loading.nonempty: warn
+    structure.channel_required: warn
+    structure.attack_path.table: warn
+    structure.env_map.tables: warn
+    structure.asset_baseline.coverage: warn
     table.web_coverage.status_filled: ignore
     table.attack_ledger.evidence_path: ignore
     table.attack_ledger.blocked_attempts: ignore
@@ -151,6 +162,11 @@ rules:
     stages: [skeleton, active, end]
     severity: {skeleton: fail, active: fail, end: fail}
     params: {file: findings.md}
+  - id: structure.evidence.exists
+    detector: file_exists
+    stages: [skeleton, active, end]
+    severity: {skeleton: fail, active: fail, end: fail}
+    params: {file: evidence/}
   - id: structure.section.required
     detector: section_required
     stages: [skeleton, active, end]
@@ -336,5 +352,9 @@ rules:
 
   - id: legacy.version
     detector: legacy_version
+    stages: [active, end]
+    severity: {active: warn, end: warn}
+  - id: legacy.version_conflict
+    detector: version_conflict
     stages: [active, end]
     severity: {active: warn, end: warn}

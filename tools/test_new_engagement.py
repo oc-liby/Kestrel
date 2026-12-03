@@ -59,6 +59,14 @@ class NewEngagementTest(unittest.TestCase):
                 (backups[0] / "plan.md").read_text(encoding="utf-8"), "旧内容\n"
             )
 
+    def test_new_engagement_writes_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = new_engagement.create_engagement("10.0.0.5", Path(tmp))
+            plan = (work / "plan.md").read_text(encoding="utf-8")
+            roe = (work / "roe.yaml").read_text(encoding="utf-8")
+            self.assertIn("<!-- artifact_contract: 2 -->", plan)
+            self.assertIn("contract_version: 2", roe)
+
     def test_generated_plan_passes_skeleton(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = new_engagement.create_engagement("10.0.0.5", Path(tmp))
