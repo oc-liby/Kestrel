@@ -281,8 +281,8 @@ rules:
 
   - id: review.rounds
     detector: review_rounds
-    stages: [end]
-    severity: {end: fail}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
   - id: review.structure
     detector: review_structure
     stages: [end]

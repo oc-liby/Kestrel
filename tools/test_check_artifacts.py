@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -575,7 +577,8 @@ class ContractFrameworkTest(unittest.TestCase):
     def test_missing_contract_exits_2(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(SystemExit) as ctx:
-                check_artifacts.load_contract(Path(tmp) / "missing.json")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    check_artifacts.load_contract(Path(tmp) / "missing.json")
             self.assertEqual(ctx.exception.code, 2)
 
     def test_skeleton_stage_ignores_content_rules(self):
@@ -616,6 +619,66 @@ class ContractFrameworkTest(unittest.TestCase):
         self.assertEqual(
             check_artifacts.format_findings([finding]), ["- [table.x] message"]
         )
+
+    def test_v1_product_gets_legacy_warn_only(self):
+        plan = build_active_plan().replace("<!-- artifact_contract: 2 -->\n\n", "")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, warns = check_artifacts.run_rules(ctx)
+            self.assertIn("legacy.version", {f.rule_id for f in warns})
+            messages = [f.message for f in fails + warns]
+            self.assertFalse([m for m in messages if "旧 RoE" in m or "旧产物" in m])
+
+    def test_goal_string_not_warned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, build_active_plan())
+            (work / "roe.yaml").write_text(
+                'contract_version: 2\nengagement:\n  target: "10.0.0.5"\ngoal: "RCE"\n',
+                encoding="utf-8",
+            )
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, warns = check_artifacts.run_rules(ctx)
+            messages = [f.message for f in fails + warns]
+            self.assertFalse([m for m in messages if "goal" in m.lower()])
+
+    def test_findings_id_unique(self):
+        findings = (
+            "## F-001 标题 — confirmed\n- 证据：evidence/src/x.txt\n\n"
+            "## F-001 重复 — confirmed\n- 证据：evidence/src/x.txt\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, build_active_plan(), findings)
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, warns = check_artifacts.run_rules(ctx)
+            self.assertIn("findings.id.unique", {f.rule_id for f in fails + warns})
+
+    def test_k8s_requires_artifacts_only_when_has_k8s(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, build_active_plan())
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, warns = check_artifacts.run_rules(ctx)
+            self.assertNotIn("structure.k8s.artifacts", {f.rule_id for f in fails + warns})
+
+        plan = build_active_plan().replace(
+            "| pentest-flow | 10:00 | 开始 | 主流程 |",
+            "| pentest-flow | 10:00 | 开始 | 主流程 |\n| k8s-container | 10:01 | 6443 | 强制 |",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, warns = check_artifacts.run_rules(ctx)
+            self.assertIn("structure.k8s.artifacts", {f.rule_id for f in fails + warns})
+
+    def test_active_pending_review_is_warn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, build_active_plan())
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            _fails, warns = check_artifacts.run_rules(ctx)
+            self.assertIn("review.rounds", {f.rule_id for f in warns})
+            ctx_end = check_artifacts.build_context(str(work), stage="end")
+            fails_end, _warns_end = check_artifacts.run_rules(ctx_end)
+            self.assertIn("review.rounds", {f.rule_id for f in fails_end})
 
 
 if __name__ == "__main__":
