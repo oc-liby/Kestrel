@@ -88,8 +88,10 @@ class PlanEditTest(unittest.TestCase):
     def test_crlf_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = self.write_plan(tmp, newline="\r\n")
+            with open(path, "r", encoding="utf-8", newline="") as handle:
+                text = handle.read()
             new_text, _ = plan_edit.append_row(
-                path.read_text(encoding="utf-8", newline=""),
+                text,
                 "## 攻击面账本",
                 "| 2 | y | 443 | untested |",
             )
