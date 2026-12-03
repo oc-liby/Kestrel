@@ -69,6 +69,11 @@ class DocsConsistencyTest(unittest.TestCase):
         post = read(ROOT / "skills" / "post-exploitation" / "SKILL.md")
         self.assertIn("§12.1", post)
 
+    def test_skill_resume_legacy_guidance(self):
+        text = read(PENTEST / "SKILL.md")
+        self.assertIn("不自动升级", text)
+        self.assertIn("--stage active", text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

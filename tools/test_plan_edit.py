@@ -102,6 +102,12 @@ class PlanEditTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan_edit.validate_section("## 不存在", contract)
 
+    def test_plan_edit_allows_existing_custom_section(self):
+        contract = plan_edit.load_contract()
+        plan_edit.validate_section(
+            "## 不可逆写入判定", contract, {"## 不可逆写入判定"}
+        )
+
     def test_other_sections_unchanged(self):
         new_text, _ = plan_edit.set_row(
             PLAN, "## 结束检查", "1", "| 1 | a | x | N/A |"
