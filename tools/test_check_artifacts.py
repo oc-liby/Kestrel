@@ -511,5 +511,112 @@ class ArtifactFormatTest(unittest.TestCase):
             self.assertIn("SKELETON PASS", result.stdout)
 
 
+def build_active_plan():
+    rows = "\n".join(f"| {i} | - | - |  |" for i in range(1, 15))
+    categories = ["sqli", "xss", "csrf", "idor", "auth_bypass", "file_upload",
+                  "path_traversal", "ssrf", "xxe", "ssti", "deserialization",
+                  "request_smuggling", "race_condition", "info_disclosure",
+                  "business_logic", "default_credential", "cve"]
+    cov = "\n".join(f"| {c} | |" for c in categories)
+    return f"""<!-- artifact_contract: 2 -->
+
+## 资产基线
+
+| 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
+|---|---|---|---|---|
+| 80 | http | demo 1.0 | demo | evidence/src/x.txt |
+
+## 攻击面账本
+
+| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | untested | evidence/src/x.txt | 测试登录 |
+
+## 深度清单
+
+| 方向 | 清单项 | 状态 | 证据/说明 |
+|---|---|---|---|
+| 认证 | A1 | done | evidence/src/x.txt |
+
+## 覆盖清单
+
+| 类别 | 状态 |
+|---|---|
+{cov}
+
+## 技能加载
+
+| 技能 | 时间 | 触发信号 | 依据 |
+|---|---|---|---|
+| pentest-flow | 10:00 | 开始 | 主流程 |
+
+## 复盘
+
+## 结束检查
+
+| # | 检查项 | 输出 | 状态 |
+|---|---|---|---|
+{rows}
+"""
+
+
+class ContractFrameworkTest(unittest.TestCase):
+    def make_work(self, tmp, plan_text, findings_text="# findings\n"):
+        work = Path(tmp)
+        (work / "roe.yaml").write_text(
+            'contract_version: 2\nengagement:\n  target: "10.0.0.5"\n',
+            encoding="utf-8",
+        )
+        (work / "plan.md").write_text(plan_text, encoding="utf-8")
+        (work / "findings.md").write_text(findings_text, encoding="utf-8")
+        (work / "evidence").mkdir()
+        return work
+
+    def test_missing_contract_exits_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit) as ctx:
+                check_artifacts.load_contract(Path(tmp) / "missing.json")
+            self.assertEqual(ctx.exception.code, 2)
+
+    def test_skeleton_stage_ignores_content_rules(self):
+        plan = "<!-- artifact_contract: 2 -->\n\n" + build_skeleton_plan()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ctx = check_artifacts.build_context(str(work), stage="skeleton")
+            fails, _warns = check_artifacts.run_rules(ctx)
+            self.assertEqual(fails, [])
+
+    def test_active_stage_warns_pending_not_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, build_active_plan())
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, warns = check_artifacts.run_rules(ctx)
+            warn_ids = {f.rule_id for f in warns}
+            fail_ids = {f.rule_id for f in fails}
+            self.assertIn("table.attack_ledger.pending", warn_ids)
+            self.assertIn("table.web_coverage.status_filled", warn_ids)
+            self.assertNotIn("table.attack_ledger.pending", fail_ids)
+            self.assertNotIn("table.web_coverage.status_filled", fail_ids)
+
+    def test_status_enum_still_fails_in_active(self):
+        plan = build_active_plan().replace(
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | untested |",
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | open |",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, _warns = check_artifacts.run_rules(ctx)
+            self.assertIn(
+                "table.attack_ledger.status_enum", {f.rule_id for f in fails}
+            )
+
+    def test_output_carries_rule_id(self):
+        finding = check_artifacts.Finding("table.x", "fail", "message")
+        self.assertEqual(
+            check_artifacts.format_findings([finding]), ["- [table.x] message"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
