@@ -188,6 +188,10 @@ rules:
     detector: channel_required
     stages: [active, end]
     severity: {active: warn, end: fail}
+  - id: channel.retention
+    detector: channel_retention
+    stages: [active, end]
+    severity: {active: fail, end: fail}
   - id: structure.k8s.artifacts
     detector: k8s_artifacts
     stages: [active, end]

@@ -954,6 +954,16 @@ def mutate(work, rule):
         _add_hypothesis(work, "P-99")
     elif detector == "channel_required":
         _set_ledger_category(work, "RCE")
+    elif detector == "channel_retention":
+        table = """## 通道判定
+
+| S 级 | 位置 | 下一动作 T 级 | decision | fallback | cleanup_status |
+|---|---|---|---|---|---|
+| S0 | 容器 | T0 | 直接执行 | 无 | cleaned |
+
+## 技能加载"""
+        _replace_plan(work, "## 技能加载", table)
+        _replace_plan(work, "| 12 | - | - | PASS |", "| 12 | - | - | 待 |")
     elif detector == "k8s_artifacts":
         _replace_plan(
             work,

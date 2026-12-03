@@ -62,6 +62,13 @@ class DocsConsistencyTest(unittest.TestCase):
     def test_skill_mentions_stage_skeleton(self):
         self.assertIn("--stage skeleton", read(PENTEST / "SKILL.md"))
 
+    def test_channel_retention_rule_present(self):
+        constitution = read(PENTEST / "references" / "constitution.md")
+        self.assertIn("12.1 执行通道保留", constitution)
+        self.assertIn("用户明确", constitution)
+        post = read(ROOT / "skills" / "post-exploitation" / "SKILL.md")
+        self.assertIn("§12.1", post)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
