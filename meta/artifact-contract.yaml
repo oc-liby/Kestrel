@@ -35,6 +35,8 @@ plan:
     - {heading: "## 通道判定", when: has_exec}
     - {heading: "## 环境图摘要", when: has_exec}
     - {heading: "## 交接块", when: has_handoff}
+  optional_sections:
+    - "## 下一步 3 个动作"
 
 tables:
   attack_ledger:

@@ -56,6 +56,12 @@ class GenArtifactsTest(unittest.TestCase):
         path.write_text(path.read_text(encoding="utf-8") + "tamper\n", encoding="utf-8")
         self.assertTrue(gen_artifacts.check_outputs(self.contract, self.root))
 
+    def test_templates_generated_with_version_marker(self):
+        plan = self.read(gen_artifacts.TEMPLATE_PLAN)
+        roe = self.read(gen_artifacts.TEMPLATE_ROE)
+        self.assertIn("<!-- artifact_contract: 2 -->", plan)
+        self.assertIn("contract_version: 2", roe)
+
     def test_generation_idempotent(self):
         before = {
             rel: (self.root / rel).read_bytes()

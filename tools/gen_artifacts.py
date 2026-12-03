@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_YAML = "meta/artifact-contract.yaml"
 CONTRACT_JSON = "skills/pentest-flow/references/artifact-contract.json"
 SCHEMA_MD = "skills/pentest-flow/references/artifact-schema.md"
+TEMPLATE_PLAN = "skills/pentest-flow/references/templates/plan.md"
+TEMPLATE_FINDINGS = "skills/pentest-flow/references/templates/findings.md"
+TEMPLATE_ROE = "skills/pentest-flow/references/templates/roe.yaml"
 
 
 def load_contract(path):
@@ -113,20 +116,134 @@ def render_schema(contract):
     return "\n".join(lines)
 
 
+def _table_block(columns, rows):
+    lines = [
+        "| " + " | ".join(columns) + " |",
+        "|" + "|".join(["---"] * len(columns)) + "|",
+    ]
+    lines.extend(rows)
+    return lines
+
+
+def render_plan_template(contract):
+    tables = contract["tables"]
+    lines = [
+        "<!-- %s -->" % contract["plan"]["version_marker"],
+        "# 交战计划 — {{TARGET}}",
+        "",
+        "- 生成时间：{{DATE}} {{TIME}}",
+        "- 授权规则：`roe.yaml`",
+        "- 格式规范：技能内 artifact-schema（产物格式唯一权威）",
+        "",
+    ]
+
+    def section(heading, table_name, rows=None):
+        lines.extend([heading, ""])
+        columns = tables[table_name]["columns"]
+        lines.extend(_table_block(columns, rows or []))
+        lines.append("")
+
+    lines.extend(["## 资产基线", ""])
+    lines.extend(
+        _table_block(["端口", "服务", "版本", "标题/技术栈", "证据"], [])
+    )
+    lines.append("")
+    section("## 攻击面账本", "attack_ledger")
+    section("## 深度清单", "deep_checklist")
+    coverage_rows = ["| %s | |" % category for category in contract["web_categories"]]
+    section("## 覆盖清单", "web_coverage", coverage_rows)
+    section("## 技能加载", "skill_loading")
+    lines.extend(["## 复盘", ""])
+    end_rows = [
+        "| %d | - | - |  |" % i
+        for i in range(1, contract["end_check"]["items"] + 1)
+    ]
+    section("## 结束检查", "end_check", end_rows)
+    lines.extend(
+        [
+            "### 验证工具",
+            "",
+            "（结束前运行 `scripts/check_artifacts.py <Work/OC-target>`，把命令与输出贴在这里。）",
+            "",
+            "## 下一步 3 个动作",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def render_findings_template(contract):
+    return "\n".join(
+        [
+            "# findings — {{TARGET}}",
+            "",
+            "<!-- 每条发现使用以下格式，编号从三位起：",
+            "     ## F-001 <标题> — <状态>",
+            "     - 目标：",
+            "     - 路径/参数：",
+            "     - 风险：",
+            "     - 请求：代码块",
+            "     - 响应：代码块",
+            "     - 证据：evidence/...",
+            "     - 状态：confirmed / candidate / negative / blocked",
+            "-->",
+            "",
+        ]
+    )
+
+
+def render_roe_template(contract):
+    return "\n".join(
+        [
+            "contract_version: %d" % contract["contract_version"],
+            "engagement:",
+            '  target: "{{TARGET}}"',
+            "  scope:",
+            "    same_ip: include          # include | exclude",
+            "    exclude_assets: []        # 明确排除的主机/域名/端口",
+            "  allowed_ports: all",
+            '  time_window: "00:00-23:59"',
+            "  max_rate: 3000",
+            "  scan_rate: 5000",
+            "  allowed_risk: [L0, L1, L2, L3]   # 自动执行上限；L4 走宪法 §5 逐次授权",
+            "  forbidden: []                    # 本次交战明确不做；命中停止并告知用户",
+            '  goal: "RCE"',
+            "",
+        ]
+    )
+
+
+def render_templates(contract):
+    return {
+        TEMPLATE_PLAN: render_plan_template(contract),
+        TEMPLATE_FINDINGS: render_findings_template(contract),
+        TEMPLATE_ROE: render_roe_template(contract),
+    }
+
+
 def output_paths(root):
     root = Path(root)
     return {
         CONTRACT_JSON: root / CONTRACT_JSON,
         SCHEMA_MD: root / SCHEMA_MD,
+        TEMPLATE_PLAN: root / TEMPLATE_PLAN,
+        TEMPLATE_FINDINGS: root / TEMPLATE_FINDINGS,
+        TEMPLATE_ROE: root / TEMPLATE_ROE,
     }
 
 
-def write_outputs(contract, root):
-    paths = output_paths(root)
+def render_outputs(contract):
     contents = {
         CONTRACT_JSON: render_contract_json(contract),
         SCHEMA_MD: render_schema(contract),
     }
+    contents.update(render_templates(contract))
+    return contents
+
+
+def write_outputs(contract, root):
+    paths = output_paths(root)
+    contents = render_outputs(contract)
     written = []
     for rel, path in paths.items():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -137,10 +254,7 @@ def write_outputs(contract, root):
 
 def check_outputs(contract, root):
     paths = output_paths(root)
-    contents = {
-        CONTRACT_JSON: render_contract_json(contract),
-        SCHEMA_MD: render_schema(contract),
-    }
+    contents = render_outputs(contract)
     issues = []
     for rel, path in paths.items():
         if not path.is_file():
