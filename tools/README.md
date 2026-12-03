@@ -19,9 +19,12 @@ python3 tools/check_artifacts.py Work/OC-<target>
 python tools/check_artifacts.py Work/OC-<target>
 
 # 开局骨架检查（只查章节、表头、文件与证据目录）
-python3 tools/check_artifacts.py --skeleton Work/OC-<target>
+python3 tools/check_artifacts.py --stage skeleton Work/OC-<target>
 
-# 历史产物审计（findings 编号、结束检查项数降为 WARN）
+# 中途检查（内容未完成 WARN，格式错误 FAIL）
+python3 tools/check_artifacts.py --stage active Work/OC-<target>
+
+# 历史产物审计（按 v1 legacy overrides 降级）
 python3 tools/check_artifacts.py --allow-legacy Work/OC-<target>
 
 # 额外扫描本机 /tmp、/var/tmp、/dev/shm 中比 roe.yaml 更新的文件（默认关闭）
@@ -44,6 +47,16 @@ python3 skills/pentest-flow/scripts/new_engagement.py <target> [--cwd <dir>] [--
 ```
 
 已存在目标目录时默认拒绝；`--force` 覆盖前备份到 `.new-engagement-backup-<timestamp>/`。
+
+## gen_artifacts.py
+
+从唯一契约源 `meta/artifact-contract.yaml` 生成 `artifact-contract.json`、`artifact-schema.md` 与 `references/templates/*`。`--check` 进 CI，生成物不一致即失败。
+
+```bash
+python tools/gen_artifacts.py
+python tools/gen_artifacts.py --check
+python tools/gen_artifacts.py --dry-run
+```
 
 ## plan_edit.py
 

@@ -23,6 +23,9 @@ jobs:
       - name: Routing generated
         run: python tools/gen_router.py --check
 
+      - name: Artifact contract generated
+        run: python tools/gen_artifacts.py --check
+
       - name: Contracts (frontmatter / requires / entry / strict refs)
         run: python tools/check_contracts.py --strict-refs
 

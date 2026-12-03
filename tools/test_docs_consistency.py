@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """文档一致性测试：旧格式说法与工具路径。"""
 
+import re
 import unittest
 from pathlib import Path
 
@@ -41,6 +42,25 @@ class DocsConsistencyTest(unittest.TestCase):
             "artifact-schema.md",
             read(PENTEST / "references" / "flow.md"),
         )
+
+    def test_skill_has_no_full_web_category_copy(self):
+        text = read(PENTEST / "SKILL.md")
+        self.assertNotIn("request_smuggling", text)
+
+    def test_end_checklist_has_14_numbered_rows(self):
+        text = read(PENTEST / "references" / "end-checklist.md")
+        numbers = [
+            int(match.group(1))
+            for match in re.finditer(r"(?m)^\| (\d+) \|", text)
+        ]
+        self.assertEqual(sorted(numbers), list(range(1, 15)))
+
+    def test_ci_runs_contract_generation_check(self):
+        text = read(ROOT / ".github" / "workflows" / "ci.yml")
+        self.assertIn("gen_artifacts.py --check", text)
+
+    def test_skill_mentions_stage_skeleton(self):
+        self.assertIn("--stage skeleton", read(PENTEST / "SKILL.md"))
 
 
 if __name__ == "__main__":
