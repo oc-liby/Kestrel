@@ -2,10 +2,14 @@
 # -*- coding: utf-8 -*-
 """plan_edit.py 的回归测试。"""
 
+import io
+import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills" / "pentest-flow" / "scripts"
@@ -118,6 +122,144 @@ class PlanEditTest(unittest.TestCase):
             new_text[new_text.index("## 复盘"):],
             PLAN[PLAN.index("## 复盘"):],
         )
+
+
+class BatchEditTest(unittest.TestCase):
+    def write_plan(self, tmp, newline="\n"):
+        path = Path(tmp) / "plan.md"
+        path.write_bytes(PLAN.replace("\n", newline).encode("utf-8"))
+        return path
+
+    def contract_and_sections(self):
+        contract = plan_edit.load_contract()
+        sections = {
+            line.strip()
+            for line in PLAN.splitlines()
+            if line.strip().startswith("## ")
+        }
+        return contract, sections
+
+    def test_parse_ops_accepts_list_and_wrapper(self):
+        self.assertEqual(plan_edit.parse_ops("[]"), [])
+        self.assertEqual(
+            plan_edit.parse_ops('{"ops": [{"op": "append-row"}]}'),
+            [{"op": "append-row"}],
+        )
+
+    def test_parse_ops_rejects_non_list(self):
+        with self.assertRaises(ValueError):
+            plan_edit.parse_ops('{"ops": 1}')
+        with self.assertRaises(ValueError):
+            plan_edit.parse_ops('"text"')
+
+    def test_apply_ops_in_order(self):
+        contract, sections = self.contract_and_sections()
+        ops = [
+            {
+                "op": "append-row",
+                "section": "## 攻击面账本",
+                "row": "| 2 | y | 443 | untested |",
+            },
+            {
+                "op": "set-row",
+                "section": "## 结束检查",
+                "key": 2,
+                "row": "| 2 | b | x | FAIL |",
+            },
+        ]
+        new_text, results = plan_edit.apply_ops(PLAN, ops, contract, sections)
+        self.assertIn("| 2 | y | 443 | untested |", new_text)
+        self.assertIn("| 2 | b | x | FAIL |", new_text)
+        self.assertEqual([item[1] for item in results], ["append-row", "set-row"])
+
+    def test_apply_ops_is_transactional(self):
+        """第二条失败时函数抛出，调用方不应写入任何改动。"""
+        contract, sections = self.contract_and_sections()
+        ops = [
+            {
+                "op": "append-row",
+                "section": "## 攻击面账本",
+                "row": "| 2 | y | 443 | untested |",
+            },
+            {
+                "op": "append-row",
+                "section": "## 不存在",
+                "row": "| 3 | z |",
+            },
+        ]
+        with self.assertRaises(ValueError):
+            plan_edit.apply_ops(PLAN, ops, contract, sections)
+
+    def test_apply_ops_rejects_bad_op(self):
+        contract, sections = self.contract_and_sections()
+        with self.assertRaises(ValueError):
+            plan_edit.apply_ops(PLAN, [{"op": "drop", "section": "## 复盘",
+                                        "row": "x"}], contract, sections)
+        with self.assertRaises(ValueError):
+            plan_edit.apply_ops(PLAN, [{"op": "set-row", "section": "## 复盘",
+                                        "row": "x"}], contract, sections)
+
+    def test_cli_batch_stdin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write_plan(tmp)
+            ops = [
+                {"op": "append-row", "section": "## 攻击面账本",
+                 "row": "| 2 | y | 443 | untested |"},
+                {"op": "set-row", "section": "## 结束检查", "key": 1,
+                 "row": "| 1 | a | x | FAIL |"},
+            ]
+            cmd = [sys.executable, str(SCRIPTS / "plan_edit.py"),
+                   "batch", "--file", str(path)]
+            result = subprocess.run(
+                cmd, input=json.dumps(ops), text=True, encoding="utf-8",
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("| 2 | y | 443 | untested |", text)
+            self.assertIn("| 1 | a | x | FAIL |", text)
+
+    def test_cli_batch_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write_plan(tmp)
+            before = path.read_text(encoding="utf-8")
+            ops = [
+                {"op": "append-row", "section": "## 攻击面账本",
+                 "row": "| 2 | y | 443 | untested |"},
+                {"op": "append-row", "section": "## 不存在", "row": "| 3 | z |"},
+            ]
+            cmd = [sys.executable, str(SCRIPTS / "plan_edit.py"),
+                   "batch", "--file", str(path)]
+            result = subprocess.run(
+                cmd, input=json.dumps(ops), text=True, encoding="utf-8",
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+
+    def test_main_batch_covers_cli_branch(self):
+        """直接调用 main()，覆盖 batch 分支（subprocess 不计入覆盖率）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write_plan(tmp)
+            ops = [{"op": "set-row", "section": "## 结束检查", "key": 1,
+                    "row": "| 1 | a | x | FAIL |"}]
+            argv = ["plan_edit.py", "batch", "--file", str(path)]
+            with mock.patch.object(sys, "argv", argv):
+                with mock.patch.object(sys, "stdin", io.StringIO(json.dumps(ops))):
+                    with mock.patch("sys.stdout", new=io.StringIO()) as out:
+                        code = plan_edit.main()
+            self.assertEqual(code, 0)
+            self.assertIn("共 1 条操作", out.getvalue())
+
+    def test_main_batch_bad_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write_plan(tmp)
+            argv = ["plan_edit.py", "batch", "--file", str(path)]
+            with mock.patch.object(sys, "argv", argv):
+                with mock.patch.object(sys, "stdin", io.StringIO("{bad")):
+                    with mock.patch("sys.stdout", new=io.StringIO()):
+                        code = plan_edit.main()
+            self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":
