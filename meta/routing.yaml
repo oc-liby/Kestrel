@@ -10,6 +10,20 @@ mandatory: [recon, web-pentest, vuln-discovery, cve-triage, ai-mcp-security, exp
 # 阶段顺序：生成表按此排序；未列出的阶段排在最后，按 id 字典序
 phase_order: [recon, vuln-discovery, exploitation, post-exploitation, reporting, cross-cutting]
 
+# 最小加载集：信号命中时，满足门禁所需的最小技能集合。
+# 强制门禁仍需满足；本表只用于避免「顺手多加载」。均含 pentest-flow。
+minimal_set:
+  - signal: "Web 目标（HTTP/HTTPS 响应）"
+    load: [recon, web-pentest, vuln-discovery]
+  - signal: "拿到 exec/shell"
+    load: [post-exploitation]
+  - signal: "AI/Agent/MCP 端点"
+    load: [ai-mcp-security]
+  - signal: "内网/域/SMB/WinRM"
+    load: [intranet-pentest-advanced]
+  - signal: "K8s 迹象"
+    load: [k8s-container]
+
 # 分类提示（只用于阅读与生成分组，不重复 triggers 文本）
 groups:
   recon: [recon, osint-recon]
