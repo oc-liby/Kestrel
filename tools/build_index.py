@@ -32,9 +32,13 @@ INITIAL_ALIASES = {
 }
 
 
-def build():
-    entries = []
-    advisories = []
+def load_records():
+    """一次遍历解析全部 YAML，返回 (文件总数, 记录列表)。
+
+    记录字段顺序与最终 JSON 保持一致，供 check_data 复用，避免 CI
+    在 build_index 与 check_data 中各解析一遍。
+    """
+    records = []
     total = 0
     # 用 as_posix 字符串排序，避免 Windows（大小写不敏感）与 Linux 生成顺序不同。
     for f in sorted(DATA.rglob("*.yaml"), key=lambda p: p.relative_to(DATA).as_posix()):
@@ -43,20 +47,25 @@ def build():
         if not isinstance(d, dict):
             continue
         info = d.get("info") or {}
-        cve = str(info.get("cve", "")).strip()
-        name = str(info.get("name", "") or f.parent.name)
-        severity = str(info.get("severity", "")).upper()
-        rule = str(d.get("rule", "") or "")
-        rel = f.relative_to(DATA).as_posix()
-        item = {
-            "cve": cve,
-            "component": name,
-            "component_dir": f.parent.name,
-            "severity": severity,
-            "rule": rule,
-            "path": rel,
-        }
-        if cve.upper().startswith("CVE-"):
+        records.append(
+            {
+                "cve": str(info.get("cve", "")).strip(),
+                "component": str(info.get("name", "") or f.parent.name),
+                "component_dir": f.parent.name,
+                "severity": str(info.get("severity", "")).upper(),
+                "rule": str(d.get("rule", "") or ""),
+                "path": f.relative_to(DATA).as_posix(),
+            }
+        )
+    return total, records
+
+
+def build_from_records(records, total=None):
+    entries = []
+    advisories = []
+    for record in records:
+        item = dict(record)
+        if item["cve"].upper().startswith("CVE-"):
             entries.append(item)
         else:
             item["kind"] = "advisory"
@@ -64,10 +73,15 @@ def build():
     return {
         "schema_version": 1,
         "generated_from": "data/aig-vuln/**/*.yaml",
-        "total": total,
+        "total": total if total is not None else len(records),
         "entries": entries,
         "advisories": advisories,
     }
+
+
+def build():
+    total, records = load_records()
+    return build_from_records(records, total)
 
 
 def main():

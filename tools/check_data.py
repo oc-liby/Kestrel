@@ -17,6 +17,9 @@ try:
 except ImportError:
     sys.exit("需要 PyYAML：pip install pyyaml（仅开发/CI 依赖）")
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import build_index  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "skills/cve-triage/data/aig-vuln"
 DATASETS = ROOT / "skills/ai-mcp-security/data/eval-datasets"
@@ -24,9 +27,18 @@ NOTICE = ROOT / "THIRD_PARTY_NOTICES.md"
 
 
 def check_yaml(issues):
+    """解析并校验 YAML，同时产出与 build_index 相同的记录列表。
+
+    复用记录后，CI 不需要再跑一次全量 build_index --check。
+    """
     by_comp = {}
     total = 0
-    for f in sorted(DATA.rglob("*.yaml")):
+    records = []
+    # 与 build_index 使用同一排序键，保证生成顺序一致
+    files = sorted(
+        DATA.rglob("*.yaml"), key=lambda p: p.relative_to(DATA).as_posix()
+    )
+    for f in files:
         total += 1
         try:
             d = yaml.safe_load(f.read_text(encoding="utf-8"))
@@ -47,10 +59,20 @@ def check_yaml(issues):
         rule = str(d.get("rule", "") or "")
         if rule and rule.count('"') % 2:
             issues.append("%s: rule 引号不配平" % f.relative_to(ROOT))
-    return total
+        records.append(
+            {
+                "cve": cve,
+                "component": str(info.get("name", "") or comp),
+                "component_dir": comp,
+                "severity": str(info.get("severity", "")).upper(),
+                "rule": rule,
+                "path": f.relative_to(DATA).as_posix(),
+            }
+        )
+    return total, records
 
 
-def check_index(issues):
+def check_index(issues, records, total):
     index_path = DATA / "index.json"
     if not index_path.exists():
         issues.append("缺 index.json")
@@ -69,6 +91,18 @@ def check_index(issues):
     if idx.get("total_components") != len(dirs):
         issues.append("index.json total_components=%s，实际目录 %s"
                       % (idx.get("total_components"), len(dirs)))
+    # 内容一致性：比对 build_index 生成的 cve-index.json，
+    # 等价于 build_index --check，避免 CI 二次全量解析
+    cve_index_path = DATA / "cve-index.json"
+    if not cve_index_path.exists():
+        issues.append("缺 cve-index.json")
+    else:
+        expected = build_index.build_from_records(records, total)
+        expected_text = json.dumps(expected, ensure_ascii=False, indent=1) + "\n"
+        if cve_index_path.read_text(encoding="utf-8") != expected_text:
+            issues.append(
+                "cve-index.json 内容不是最新，运行 python tools/build_index.py"
+            )
 
 
 def check_datasets(issues):
@@ -86,8 +120,8 @@ def main():
     ap.add_argument("--check", action="store_true", help="只校验（默认行为）")
     ap.parse_args()
     issues = []
-    total = check_yaml(issues)
-    check_index(issues)
+    total, records = check_yaml(issues)
+    check_index(issues, records, total)
     check_datasets(issues)
 
     if issues:

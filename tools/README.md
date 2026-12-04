@@ -140,7 +140,7 @@ python tools/query_cve.py --list-components
 
 ## check_data.py
 
-校验 2440 个 CVE YAML 可解析、组件内 CVE 唯一、`index.json` 与实际目录一致、`THIRD_PARTY_NOTICES.md` 覆盖全部数据集。
+校验 2440 个 CVE YAML 可解析、组件内 CVE 唯一、`index.json` 计数一致、`cve-index.json` 内容最新、`THIRD_PARTY_NOTICES.md` 覆盖全部数据集。它复用同一遍解析完成索引内容比对，`make check` 因此不再单独运行 `build_index.py --check`（该命令仍可手动使用）。
 
 ```bash
 python tools/check_data.py --check
