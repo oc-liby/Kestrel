@@ -108,6 +108,17 @@ python tools/check_contracts.py --strict-refs   # P2 后
 python tools/check_links.py
 ```
 
+## check_skill_args.py
+
+检查 `skills/*/SKILL.md` 中的 shell 位置参数占位符（`$1`–`$9`、`$@`、`$ARGUMENTS` 及其 `${...}` 变体）。技能加载时这些写法会被用户传入的 args 替换，污染示例命令；`references/**` 按需读取，不检查。
+
+```bash
+python tools/check_skill_args.py
+python tools/check_skill_args.py --json
+```
+
+命中时改写成等价且不含占位符的写法（如 `tr -s ' ' | cut -d' ' -f1-3`），或把含参数的示例移到 `references/`。
+
 ## reference_index.py
 
 为超过 800 行的参考文件生成/校验 `## 目录`（含行号），让「先看目录再按 offset 读取」的规则可执行；已有目录的文件不修改。

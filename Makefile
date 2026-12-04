@@ -31,6 +31,7 @@ check:
 	$(PYTHON) tools/gen_artifacts.py --check
 	$(PYTHON) tools/check_contracts.py --strict-refs
 	$(PYTHON) tools/check_links.py
+	$(PYTHON) tools/check_skill_args.py
 	$(PYTHON) tools/reference_index.py --check
 	$(PYTHON) tools/check_data.py --check
 	$(PYTHON) tools/check_skill_budget.py
