@@ -1,0 +1,15 @@
+# 提交前快速检查：格式化/静态检查只作用于仓库开发代码，不动技能数据
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        files: ^(tools|tests)/
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+        files: ^(meta/|\.github/|\.pre-commit-config\.yaml$)
+      - id: check-json
+        files: ^(meta/|skills/pentest-flow/references/.*\.json$)

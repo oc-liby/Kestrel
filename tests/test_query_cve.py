@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """query_cve 与索引的回归测试（10 个样例）。"""
-import json
 import pathlib
 import sys
 import unittest

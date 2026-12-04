@@ -56,8 +56,9 @@ class DocsConsistencyTest(unittest.TestCase):
         self.assertEqual(sorted(numbers), list(range(1, 15)))
 
     def test_ci_runs_contract_generation_check(self):
-        text = read(ROOT / ".github" / "workflows" / "ci.yml")
-        self.assertIn("gen_artifacts.py --check", text)
+        # CI 统一调用 make check；具体检查命令由 Makefile 维护
+        self.assertIn("make check", read(ROOT / ".github" / "workflows" / "ci.yml"))
+        self.assertIn("gen_artifacts.py --check", read(ROOT / "Makefile"))
 
     def test_skill_mentions_stage_skeleton(self):
         self.assertIn("--stage skeleton", read(PENTEST / "SKILL.md"))

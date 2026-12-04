@@ -3,6 +3,9 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    # 每周一巡检，捕捉依赖与上游环境漂移
+    - cron: "0 3 * * 1"
 
 jobs:
   check:
@@ -18,28 +21,17 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dev dependencies
-        run: pip install pyyaml
+        run: pip install -r requirements-dev.txt
 
-      - name: Routing generated
-        run: python tools/gen_router.py --check
+      - name: Lint
+        run: make lint
 
-      - name: Artifact contract generated
-        run: python tools/gen_artifacts.py --check
-
-      - name: Contracts (frontmatter / requires / entry / strict refs)
-        run: python tools/check_contracts.py --strict-refs
-
-      - name: Links
-        run: python tools/check_links.py
-
-      - name: CVE index
-        run: python tools/build_index.py --check
-
-      - name: Data (CVE YAML / index / dataset notices)
-        run: python tools/check_data.py --check
-
-      - name: Skill budget
-        run: python tools/check_skill_budget.py
+      - name: Consistency checks
+        run: make check
 
       - name: Unit tests
-        run: python -m unittest discover -s tests -p "test_*.py" -v
+        run: make test
+
+      - name: Coverage
+        if: matrix.python-version == '3.12'
+        run: make coverage

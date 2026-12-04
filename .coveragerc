@@ -1,0 +1,21 @@
+# 覆盖率配置：只统计被仓库工具与运行时脚本直接导入的实现
+[run]
+source =
+    tools
+    skills/pentest-flow/scripts
+    skills/cve-triage/scripts
+# 薄封装只做 runpy/转发，实际执行发生在子进程，不纳入统计
+omit =
+    tools/check_artifacts.py
+    tools/query_cve.py
+    # 无单元测试、仅在 CI 中直接执行的校验/构建脚本
+    tools/build_index.py
+    tools/check_data.py
+    tools/check_skill_budget.py
+
+[report]
+show_missing = True
+skip_covered = False
+precision = 1
+# 基线 72.3%（2026-12-04）；只升不降
+fail_under = 72
