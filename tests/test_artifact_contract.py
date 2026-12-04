@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """artifact-contract.yaml 的结构校验。"""
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -63,6 +64,44 @@ class ContractStructureTest(unittest.TestCase):
     def test_detector_registry_covers_contract(self):
         contract_detectors = {rule["detector"] for rule in self.rules}
         self.assertEqual(contract_detectors, set(check_artifacts.DETECTORS))
+
+
+PENTEST_REFERENCES = ROOT / "skills" / "pentest-flow" / "references"
+END_CHECKLIST = PENTEST_REFERENCES / "end-checklist.md"
+TEMPLATE_PLAN = PENTEST_REFERENCES / "templates" / "plan.md"
+
+
+def numbered_table_names(text, expected=14):
+    """提取编号表格行的第二列，按 1..expected 排序并校验编号完整。"""
+    found = {}
+    for line in text.splitlines():
+        s = line.strip()
+        if not s.startswith("|"):
+            continue
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", s.strip("|"))]
+        if len(cells) < 2 or not cells[0].isdigit():
+            continue
+        number = int(cells[0])
+        if 1 <= number <= expected:
+            found.setdefault(number, cells[1])
+    pairs = sorted(found.items())
+    return [name for _number, name in pairs]
+
+
+class EndCheckNamesTest(unittest.TestCase):
+    """契约 item_names 必须与 checklist、模板三处一致。"""
+
+    def test_item_names_match_end_checklist(self):
+        expected = load_contract()["end_check"]["item_names"]
+        names = numbered_table_names(END_CHECKLIST.read_text(encoding="utf-8"))
+        self.assertEqual(names, expected, "end-checklist.md 与契约 item_names 不一致")
+
+    def test_template_prefills_item_names(self):
+        expected = load_contract()["end_check"]["item_names"]
+        text = TEMPLATE_PLAN.read_text(encoding="utf-8")
+        section = text.split("## 结束检查", 1)[1]
+        names = numbered_table_names(section)
+        self.assertEqual(names, expected, "plan.md 模板与契约 item_names 不一致")
 
 
 if __name__ == "__main__":

@@ -128,10 +128,10 @@ end_check:
   # 与 references/end-checklist.md 的检查项保持一致；模板骨架据此预填，避免 agent 自创检查项文字
   item_names:
     - 资产基线完成
-    - 账本无 untested
+    - "账本无 `untested`"
     - 账本状态有证据
-    - blocked 有已尝试
-    - 深度清单无 todo/doing
+    - "`blocked` 有「已尝试」"
+    - "深度清单无 `todo` / `doing`"
     - 技能加载表齐全
     - 覆盖清单完整
     - findings 证据真实
@@ -229,6 +229,13 @@ rules:
     detector: asset_baseline_coverage
     stages: [active, end]
     severity: {active: warn, end: fail}
+
+  - id: table.conditional_section.nonempty
+    detector: conditional_section_nonempty
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+    params:
+      sections: ["## 假设", "## 权限账本"]
 
   - id: table.attack_ledger.status_enum
     detector: table_status_enum

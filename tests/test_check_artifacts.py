@@ -767,6 +767,7 @@ BASE_PLAN = """<!-- artifact_contract: 2 -->
 
 | # | 来源 | 攻击面 | 漏洞类 | 身份路径 | 可观察信号 | 验证方法 | 预期证据 | 状态 | 结论 |
 |---|---|---|---|---|---|---|---|---|---|
+| H-01 | 账本 #1 | 80 /x | 认证 | 无 | 回显 | id | evidence/src/x.txt | untested | - |
 
 ## 技能加载
 
@@ -987,6 +988,12 @@ def mutate(work, rule):
         _clear_plan_table(work, "## 技能加载")
     elif detector == "skill_mandatory_loaded":
         _replace_plan(work, "| web-pentest | 10:01 | Web 响应 | 强制 |\n", "")
+    elif detector == "conditional_section_nonempty":
+        _replace_plan(
+            work,
+            "| H-01 | 账本 #1 | 80 /x | 认证 | 无 | 回显 | id | evidence/src/x.txt | untested | - |\n",
+            "",
+        )
     elif detector == "table_status_enum":
         _set_status(work, params["table"], "bogus")
     elif detector == "table_status_filled":
@@ -1256,6 +1263,54 @@ class MandatorySkillLoadedTest(unittest.TestCase):
             env_map="## 目标\n\n| 目标 | 状态 | 证据 |\n|---|---|---|\n| 内网横向 | untested | - |\n",
         )
         self.assertFalse([i for i in issues if "intranet-pentest-advanced" in i], issues)
+
+
+class ConditionalSectionNonemptyTest(unittest.TestCase):
+    """条件命中时，模板预置的 ## 假设 / ## 权限账本 空表必须填写。"""
+
+    PERM_EMPTY = """## 权限账本
+
+| # | 身份/凭据 | 类型 | 来源 | 可达范围 | 当前层 | 权限 | 证据 | 状态 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+
+## 技能加载"""
+
+    def issues_for(self, plan, with_tokens=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "evidence" / "src").mkdir(parents=True)
+            (work / "evidence" / "src" / "x.txt").write_text("proof\n", encoding="utf-8")
+            if with_tokens:
+                (work / "evidence" / "tokens").mkdir(parents=True)
+                (work / "evidence" / "tokens" / "t.txt").write_text("secret\n", encoding="utf-8")
+            (work / "plan.md").write_text(plan, encoding="utf-8")
+            (work / "findings.md").write_text(BASE_FINDINGS, encoding="utf-8")
+            (work / "roe.yaml").write_text(BASE_ROE, encoding="utf-8")
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            return [
+                finding.message
+                for finding in fails + warns
+                if finding.rule_id == "table.conditional_section.nonempty"
+            ]
+
+    def test_empty_hypothesis_flagged(self):
+        plan = BASE_PLAN.replace(
+            "| H-01 | 账本 #1 | 80 /x | 认证 | 无 | 回显 | id | evidence/src/x.txt | untested | - |\n",
+            "",
+        )
+        issues = self.issues_for(plan)
+        self.assertTrue([i for i in issues if "## 假设" in i], issues)
+
+    def test_filled_hypothesis_passes(self):
+        self.assertFalse(
+            [i for i in self.issues_for(BASE_PLAN) if "## 假设" in i]
+        )
+
+    def test_empty_permission_ledger_flagged_when_identity_present(self):
+        plan = BASE_PLAN.replace("## 技能加载", self.PERM_EMPTY, 1)
+        issues = self.issues_for(plan, with_tokens=True)
+        self.assertTrue([i for i in issues if "## 权限账本" in i], issues)
 
 
 if __name__ == "__main__":
