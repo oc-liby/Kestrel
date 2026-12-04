@@ -739,6 +739,9 @@ BASE_PLAN = """<!-- artifact_contract: 2 -->
 | 技能 | 时间 | 触发信号 | 依据 |
 |---|---|---|---|
 | pentest-flow | 10:00 | 开始 | 主流程 |
+| recon | 10:00 | 目标确定 | 强制 |
+| vuln-discovery | 10:01 | 深度清单 | 强制 |
+| web-pentest | 10:01 | Web 响应 | 强制 |
 
 ## 复盘
 
@@ -803,6 +806,26 @@ def _replace_plan(work, old, new):
     if old not in plan:
         raise AssertionError("mutation target not found: %r" % old[:60])
     _write(work, "plan.md", plan.replace(old, new, 1))
+
+
+def _clear_plan_table(work, heading):
+    """清空指定章节的表格数据行，保留表头与分隔线。"""
+    lines = _read(work, "plan.md").splitlines()
+    out, in_section, table_lines = [], False, 0
+    for line in lines:
+        if line.strip() == heading:
+            in_section, table_lines = True, 0
+            out.append(line)
+            continue
+        if in_section and line.startswith("## "):
+            in_section = False
+        if in_section and line.startswith("|"):
+            table_lines += 1
+            if table_lines <= 2:
+                out.append(line)
+            continue
+        out.append(line)
+    _write(work, "plan.md", "\n".join(out) + "\n")
 
 
 def _insert_permission(work, row):
@@ -927,7 +950,9 @@ def mutate(work, rule):
             "| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 |",
         )
     elif detector == "table_nonempty":
-        _replace_plan(work, "| pentest-flow | 10:00 | 开始 | 主流程 |", "")
+        _clear_plan_table(work, "## 技能加载")
+    elif detector == "skill_mandatory_loaded":
+        _replace_plan(work, "| web-pentest | 10:01 | Web 响应 | 强制 |\n", "")
     elif detector == "table_status_enum":
         _set_status(work, params["table"], "bogus")
     elif detector == "table_status_filled":
@@ -1118,6 +1143,85 @@ class RuleMatrixTest(unittest.TestCase):
                 fails, warns = check_artifacts.run_rules(ctx)
                 ids = {finding.rule_id for finding in fails + warns}
                 self.assertIn(rule["id"], ids, "mutation should hit: " + rule["id"])
+
+
+class MandatorySkillLoadedTest(unittest.TestCase):
+    """强制技能覆盖：信号命中但 ## 技能加载 缺行时应报错。"""
+
+    LEDGER_HEADER = (
+        "## 攻击面账本\n"
+        "| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |\n"
+        "|---|---|---|---|---|---|---|---|---|---|\n"
+    )
+    SKILL_HEADER = (
+        "## 技能加载\n"
+        "| 技能 | 时间 | 触发信号 | 依据 |\n"
+        "|---|---|---|---|\n"
+    )
+
+    def issues_for(self, skill_rows, ledger_row, env_map=""):
+        plan = build_skeleton_plan()
+        plan = plan.replace(self.LEDGER_HEADER, self.LEDGER_HEADER + ledger_row + "\n", 1)
+        plan = plan.replace(self.SKILL_HEADER, self.SKILL_HEADER + skill_rows + "\n", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "plan.md").write_text(plan, encoding="utf-8")
+            if env_map:
+                (work / "env-map.md").write_text(env_map, encoding="utf-8")
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            return list(check_artifacts.detect_skill_mandatory_loaded(ctx, {}))
+
+    def test_web_signal_requires_web_skills(self):
+        issues = self.issues_for(
+            "| pentest-flow | 10:00 | 开始 | 主流程 |",
+            "| 1 | 10.0.0.5 | 80 | http | / | GET | info_disclosure | confirmed | evidence/x.txt | - |",
+        )
+        joined = "\n".join(issues)
+        self.assertIn("web-pentest", joined)
+        self.assertIn("vuln-discovery", joined)
+        self.assertIn("recon", joined)
+
+    def test_loaded_web_skills_satisfied(self):
+        issues = self.issues_for(
+            "\n".join([
+                "| pentest-flow | 10:00 | 开始 | 主流程 |",
+                "| recon | 10:01 | 目标确定 | 强制 |",
+                "| vuln-discovery | 10:02 | 深度清单 | 强制 |",
+                "| web-pentest | 10:03 | Web 响应 | 强制 |",
+            ]),
+            "| 1 | 10.0.0.5 | 80 | http | / | GET | info_disclosure | confirmed | evidence/x.txt | - |",
+        )
+        self.assertFalse(
+            [i for i in issues if any(s in i for s in ("web-pentest", "vuln-discovery", "recon"))],
+            issues,
+        )
+
+    def test_shell_signal_requires_exploitation_and_post(self):
+        issues = self.issues_for(
+            "| pentest-flow | 10:00 | 开始 | 主流程 |",
+            "| 1 | 10.0.0.5 | 22 | ssh | - | SSH | rce | confirmed | evidence/x.txt | - |",
+        )
+        joined = "\n".join(issues)
+        self.assertIn("exploitation", joined)
+        self.assertIn("post-exploitation", joined)
+
+    def test_intranet_signal_requires_intranet_skill(self):
+        issues = self.issues_for(
+            "| pentest-flow | 10:00 | 开始 | 主流程 |",
+            "| 1 | 10.0.0.5 | 445 | smb | - | SMB | default_credential | confirmed | evidence/x.txt | - |",
+        )
+        self.assertTrue([i for i in issues if "intranet-pentest-advanced" in i], issues)
+
+    def test_loaded_intranet_skill_satisfied(self):
+        issues = self.issues_for(
+            "\n".join([
+                "| pentest-flow | 10:00 | 开始 | 主流程 |",
+                "| intranet-pentest-advanced | 10:05 | SMB 445 | 强制 |",
+            ]),
+            "| 1 | 10.0.0.5 | 445 | smb | - | SMB | default_credential | confirmed | evidence/x.txt | - |",
+            env_map="## 目标\n\n| 目标 | 状态 | 证据 |\n|---|---|---|\n| 内网横向 | untested | - |\n",
+        )
+        self.assertFalse([i for i in issues if "intranet-pentest-advanced" in i], issues)
 
 
 if __name__ == "__main__":

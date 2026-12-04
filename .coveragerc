@@ -17,5 +17,5 @@ omit =
 show_missing = True
 skip_covered = False
 precision = 1
-# 基线 72.3%（2026-12-04）；只升不降
+# 当前基线 73.0%（2026-12-04）；门槛 72，只升不降
 fail_under = 72

@@ -28,7 +28,8 @@
         },
         "requires": {
           "type": "array",
-          "items": {"type": "string"}
+          "items": {"type": "string"},
+          "description": "跨技能引用白名单：列出的技能允许被本技能正文引用，不表示加载前置"
         },
         "triggers": {
           "type": "array",

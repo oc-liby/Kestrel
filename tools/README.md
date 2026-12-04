@@ -31,8 +31,8 @@ python3 tools/check_artifacts.py --allow-legacy Work/OC-<target>
 python tools/check_artifacts.py --check-tmp Work/OC-<target>
 ```
 
-检查项：必需章节、账本状态、深度清单、技能加载（表存在且非空；具体加载哪些技能由
-`pentest-flow` 的技能路由信号表判定）、17 类 Web 覆盖清单、5 轮复盘、
+检查项：必需章节、账本状态、深度清单、技能加载（表存在且非空，信号命中的强制技能必须有行）、
+17 类 Web 覆盖清单、5 轮复盘、
 结束检查 14 项（1–14，含状态列）、findings `## F-001` 编号、`/tmp` 引用、`report.md`、
 `confirmed` 证据路径及文件存在性。它不检查证据内容真实性。
 

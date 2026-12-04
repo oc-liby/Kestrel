@@ -184,6 +184,11 @@ rules:
     stages: [skeleton, active, end]
     severity: {skeleton: ignore, active: warn, end: fail}
     params: {table: skill_loading}
+  - id: skills.mandatory_loaded
+    detector: skill_mandatory_loaded
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+    params: {}
   - id: structure.channel_required
     detector: channel_required
     stages: [active, end]
