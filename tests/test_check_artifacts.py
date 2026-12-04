@@ -1365,6 +1365,12 @@ class JsonOutputTest(unittest.TestCase):
             self.assertEqual(payload["status"], "fail")
             rule_ids = {item["rule_id"] for item in payload["fails"]}
             self.assertIn("structure.plan.exists", rule_ids)
+            hints = {
+                item["hint"]
+                for item in payload["fails"]
+                if item["rule_id"] == "structure.plan.exists"
+            }
+            self.assertTrue(any(hints), "JSON 结果应带可操作 hint")
 
     def test_text_output_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
