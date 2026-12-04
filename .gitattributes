@@ -7,3 +7,10 @@
 *.json text eol=lf
 LICENSE text eol=lf
 NOTICE text eol=lf
+
+# 生成物：不手工编辑，由对应 gen_*.py / build_*.py 产出，CI --check 校验
+skills/pentest-flow/references/routing.generated.md   linguist-generated=true
+skills/pentest-flow/references/artifact-contract.json linguist-generated=true
+skills/pentest-flow/references/artifact-schema.md     linguist-generated=true
+skills/pentest-flow/references/templates/*            linguist-generated=true
+skills/cve-triage/data/aig-vuln/cve-index.json        linguist-generated=true

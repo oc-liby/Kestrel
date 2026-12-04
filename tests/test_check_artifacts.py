@@ -3,7 +3,7 @@
 """check_artifacts 通道判定触发的回归 fixture。
 
 使用标准库 unittest，不依赖 pytest：
-    python tools/test_check_artifacts.py -v
+    python tests/test_check_artifacts.py -v
 """
 
 from __future__ import annotations
@@ -503,7 +503,11 @@ class ArtifactFormatTest(unittest.TestCase):
             result = subprocess.run(
                 [
                     sys.executable,
-                    str(Path(__file__).resolve().parent / "check_artifacts.py"),
+                    str(
+                        Path(__file__).resolve().parent.parent
+                        / "tools"
+                        / "check_artifacts.py"
+                    ),
                     "--skeleton",
                     str(work),
                 ],

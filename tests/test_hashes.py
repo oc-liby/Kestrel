@@ -7,7 +7,9 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+# 直接导入运行时实现，避免依赖测试执行顺序（tools/ 下同名文件只是转发壳）
+sys.path.insert(0, str(ROOT / "skills" / "pentest-flow" / "scripts"))
 import check_artifacts as ca  # noqa: E402
 
 

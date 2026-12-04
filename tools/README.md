@@ -137,6 +137,16 @@ python tools/check_data.py --check
 ```
 
 
+## 测试
+
+回归测试位于仓库根 `tests/`（与 `tools/` 分离），使用标准库 unittest：
+
+```bash
+python3 -m unittest discover -s tests -p "test_*.py" -v
+```
+
+单文件运行：`python3 tests/test_query_cve.py -v`。
+
 ## 常见误读
 
 - `routing.generated.md` 的实际路径是 `skills/pentest-flow/references/routing.generated.md`（由 `meta/routing.yaml` 的 `output.file` 指定），不在 `meta/` 下。

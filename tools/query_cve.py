@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""薄封装：调用技能内的 query_cve.py（开发/CI 用；随技能安装的是 script 本体）。"""
+"""薄封装：调用技能内的 query_cve.py（开发/CI 用；随技能安装的是 script 本体）。
+
+回归测试：tests/test_query_cve.py。
+"""
 import pathlib
 import sys
 

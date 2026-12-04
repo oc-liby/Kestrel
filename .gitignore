@@ -4,3 +4,6 @@ Work/
 # Python 缓存
 __pycache__/
 *.pyc
+
+# superpowers 本地工作目录
+.superpowers/
