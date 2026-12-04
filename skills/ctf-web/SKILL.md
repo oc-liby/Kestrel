@@ -56,7 +56,7 @@ metadata:
 | PHP 弱比较/类型绕过 | `../pentest-flow/references/_shared/web/php-bypass-cheatsheet.md` | 0e 开头 MD5 值大全、数组绕过、extract() 覆写 |
 | ⭐ MD5 弱比较碰撞（`md5(a)==md5(b)` 弱比较） | `../pentest-flow/references/_shared/web/php-bypass-cheatsheet.md` | ⚠️ 0e 后必须纯数字！直接用 `QNKCDZO`+`240610708` 等已验证值 |
 | ⭐ preg_replace/str_replace 双写绕过 | 见下方「双写绕过速查」 | `NSSNSSCTFCTF` → 替换后 = `NSSCTF` |
-| 命令注入空格绕过 | `../pentest-flow/references/_shared/web/command-injection-bypass.md` | ${IFS}/$IFS$9/</%09/%0a 全表 |
+| 命令注入空格绕过 | `../pentest-flow/references/_shared/web/command-injection-bypass.md` | `${IFS}/</%09/%0a 全表 |
 | eval/RCE 技巧 | `../pentest-flow/references/_shared/web/eval-and-rce-techniques.md` | system/exec/passthru 区别、highlight_file 输出顺序、无回显外带 |
 | SSTI 注入链 | `../pentest-flow/references/_shared/web/ssti-injection-chains.md` | Jinja2/Twig/ERB/Mako 等注入链速查 |
 | 反序列化利用链 | `../pentest-flow/references/_shared/web/deserialization-playbook.md` | PHP/Java/Python 反序列化、SoapClient CRLF |

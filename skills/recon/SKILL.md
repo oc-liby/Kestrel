@@ -40,8 +40,8 @@ metadata:
 ```bash
 # 全端口用 RoE 的 scan_rate（默认 5000）和 -T4；root 用 -sS，非 root 用 -sT。
 nmap -n -Pn -sS -T4 --min-rate 5000 --max-retries 1 -p- <target> -oN evidence/src/nmap_allports.txt
-# 开放端口提取
-grep -E '^[0-9]+/tcp' evidence/src/nmap_allports.txt | awk '{print $1,$2,$3}'
+# 开放端口提取（tr 压缩空格后取前三列，避免技能加载时的参数替换）
+grep -E '^[0-9]+/tcp' evidence/src/nmap_allports.txt | tr -s ' ' | cut -d' ' -f1-3
 ```
 
 **第二段：服务识别（单次）**

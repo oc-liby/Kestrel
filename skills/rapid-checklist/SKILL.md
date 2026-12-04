@@ -43,7 +43,7 @@ metadata:
 | 场景 | 快速定位 |
 |------|---------|
 | PHP 弱比较 → 0e 开头 MD5 值 | `ctf-web` → `../pentest-flow/references/_shared/web/php-bypass-cheatsheet.md` |
-| 命令注入空格绕过 → ${IFS}/$IFS$9/< | `ctf-web` → `../pentest-flow/references/_shared/web/command-injection-bypass.md` |
+| 命令注入空格绕过 → ${IFS}/< | `ctf-web` → `../pentest-flow/references/_shared/web/command-injection-bypass.md` |
 | eval 无回显 → 写文件/DNS 外带 | `ctf-web` → `../pentest-flow/references/_shared/web/eval-and-rce-techniques.md` |
 | RSA 小指数 → 立方根/Coppersmith | `ctf-crypto` → `../pentest-flow/references/_shared/crypto/rsa-attacks-cheatsheet.md` |
 | Python Jail → `__import__`/func_globals | `ctf-misc` → `../pentest-flow/references/_shared/ctf/python-jail-escape.md` |
