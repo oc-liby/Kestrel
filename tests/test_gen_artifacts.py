@@ -62,6 +62,19 @@ class GenArtifactsTest(unittest.TestCase):
         self.assertIn("<!-- artifact_contract: 2 -->", plan)
         self.assertIn("contract_version: 2", roe)
 
+    def test_template_prefills_conditional_sections(self):
+        """条件章节预置表头，避免 agent 临场自创格式。"""
+        plan = self.read(gen_artifacts.TEMPLATE_PLAN)
+        for heading in ("## 假设", "## 权限账本", "## 通道判定", "## 环境图摘要"):
+            self.assertIn(heading, plan)
+        self.assertIn("| S 级 | 位置 | 下一动作 T 级 |", plan)
+
+    def test_template_prefills_end_check_item_names(self):
+        plan = self.read(gen_artifacts.TEMPLATE_PLAN)
+        self.assertIn("| 1 | 资产基线完成 |", plan)
+        self.assertIn("| 14 | 环境图完整 |", plan)
+        self.assertNotIn("| 1 | - |", plan)
+
     def test_generation_idempotent(self):
         before = {
             rel: (self.root / rel).read_bytes()

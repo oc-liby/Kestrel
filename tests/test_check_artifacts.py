@@ -485,6 +485,38 @@ class ArtifactFormatTest(unittest.TestCase):
         issues, _ = self.lint_work("# findings\n", plan=plan)
         self.assertFalse([i for i in issues if "结束检查存在 FAIL 项" in i], issues)
 
+    def test_heading_mention_does_not_trigger_table_header(self) -> None:
+        """复盘正文提到 `## 路径` 不应被当成 plan.md 的章节。"""
+        plan = build_plan("rce", with_channel=True).replace(
+            "## 复盘\n",
+            "## 复盘\n- 轮次 0：attack-path.md `## 路径` 7 条\n",
+        )
+        issues, _ = self.lint_work("# findings\n", plan=plan)
+        self.assertFalse(
+            [i for i in issues if "表头缺失或不是表格: ## 路径" in i], issues
+        )
+
+    def test_end_check_escaped_pipe_keeps_status_column(self) -> None:
+        """输出列的 `\\|` 不应拆列，状态列仍可解析。"""
+        plan = build_plan("rce", with_channel=True).replace(
+            "| 2 | b | x | PASS |",
+            "| 2 | b | grep -nE '\\| *(untested) *\\|' plan.md 无输出 | PASS |",
+        )
+        issues, _ = self.lint_work("# findings\n", plan=plan)
+        self.assertFalse([i for i in issues if "结束检查第 2" in i], issues)
+
+    def test_empty_channel_placeholder_does_not_trigger_has_exec(self) -> None:
+        """模板预置的空通道表不应让 has_exec 恒真。"""
+        plan = build_plan("source", with_channel=False).replace(
+            "## 复盘",
+            "## 通道判定\n\n"
+            "| S 级 | 位置 | 下一动作 T 级 | decision | fallback | cleanup_status |\n"
+            "|---|---|---|---|---|---|\n\n"
+            "## 复盘",
+        )
+        issues, _ = self.lint_work("# findings\n", plan=plan)
+        self.assertFalse([i for i in issues if "attack-path.md" in i], issues)
+
     def test_skeleton_accepts_empty_template(self) -> None:
         issues, _ = self.lint_work(
             "# findings\n", plan=build_skeleton_plan(), skeleton=True
@@ -512,7 +544,9 @@ class ArtifactFormatTest(unittest.TestCase):
                     str(work),
                 ],
                 capture_output=True,
-                text=True,
+                # Windows 控制台默认 GBK，子进程输出含中文时需显式按 UTF-8 解码。
+                encoding="utf-8",
+                errors="replace",
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("SKELETON PASS", result.stdout)

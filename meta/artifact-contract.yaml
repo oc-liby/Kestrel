@@ -125,6 +125,22 @@ findings:
 end_check:
   items: 14
   statuses: [PASS, FAIL, N/A, 待]
+  # 与 references/end-checklist.md 的检查项保持一致；模板骨架据此预填，避免 agent 自创检查项文字
+  item_names:
+    - 资产基线完成
+    - 账本无 untested
+    - 账本状态有证据
+    - blocked 有已尝试
+    - 深度清单无 todo/doing
+    - 技能加载表齐全
+    - 覆盖清单完整
+    - findings 证据真实
+    - 5 轮有效复盘
+    - 回连 / L4 / 写入前判定
+    - 产物卫生
+    - 用户确认
+    - 攻击路径完整
+    - 环境图完整
 
 legacy:
   version: 1

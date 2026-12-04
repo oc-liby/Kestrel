@@ -152,12 +152,41 @@ def render_plan_template(contract):
     section("## 深度清单", "deep_checklist")
     coverage_rows = ["| %s | |" % category for category in contract["web_categories"]]
     section("## 覆盖清单", "web_coverage", coverage_rows)
+    # 条件章节预置空表：触发条件时由 agent 直接填行，避免临场自创表头导致收尾校验失败。
+    section("## 假设", "hypothesis")
+    section("## 权限账本", "permission_ledger")
+    lines.extend(["## 通道判定", ""])
+    lines.extend(
+        _table_block(
+            ["S 级", "位置", "下一动作 T 级", "decision", "fallback", "cleanup_status"],
+            [],
+        )
+    )
+    lines.extend(
+        [
+            "",
+            "<!-- 取得 exec 后填写；用户确认结束前 cleanup_status 保持 retained（宪法 §12.1）。 -->",
+            "",
+            "## 环境图摘要",
+            "",
+            "（取得 exec 后填写拓扑摘要；节点/边详见 `env-map.md`。）",
+            "",
+        ]
+    )
     section("## 技能加载", "skill_loading")
     lines.extend(["## 复盘", ""])
+    # 结束检查骨架直接带检查项名称，agent 只需填输出与状态。
+    item_names = contract["end_check"].get("item_names") or []
     end_rows = [
-        "| %d | - | - |  |" % i
+        "| %d | %s | |  |" % (i, item_names[i - 1] if i <= len(item_names) else "-")
         for i in range(1, contract["end_check"]["items"] + 1)
     ]
+    lines.extend(
+        [
+            "<!-- 输出列写命令与实际输出；单元格内含竖线时用 \\| 转义；状态只写 PASS/FAIL/N/A/待。 -->",
+            "",
+        ]
+    )
     section("## 结束检查", "end_check", end_rows)
     lines.extend(
         [
@@ -247,7 +276,8 @@ def write_outputs(contract, root):
     written = []
     for rel, path in paths.items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(contents[rel], encoding="utf-8")
+        # 固定 LF，避免 Windows 下 Path.write_text 转成 CRLF 产生整文件行尾噪音。
+        path.write_text(contents[rel], encoding="utf-8", newline="\n")
         written.append(path)
     return written
 
