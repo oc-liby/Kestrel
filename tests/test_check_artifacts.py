@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(
     0,
@@ -1311,6 +1313,93 @@ class ConditionalSectionNonemptyTest(unittest.TestCase):
         plan = BASE_PLAN.replace("## 技能加载", self.PERM_EMPTY, 1)
         issues = self.issues_for(plan, with_tokens=True)
         self.assertTrue([i for i in issues if "## 权限账本" in i], issues)
+
+
+class JsonOutputTest(unittest.TestCase):
+    """--json 应保持退出码语义，并输出稳定的机器可读字段。"""
+
+    SCRIPT = (
+        Path(__file__).resolve().parent.parent
+        / "skills"
+        / "pentest-flow"
+        / "scripts"
+        / "check_artifacts.py"
+    )
+
+    def make_work(self, tmp):
+        work = Path(tmp)
+        (work / "roe.yaml").write_text(
+            'engagement:\n  target: "10.0.0.5"\n', encoding="utf-8"
+        )
+        (work / "findings.md").write_text("# findings\n", encoding="utf-8")
+        (work / "evidence").mkdir()
+        (work / "evidence" / "x.txt").write_text("proof\n", encoding="utf-8")
+        (work / "plan.md").write_text(
+            build_plan("info_disclosure", False), encoding="utf-8"
+        )
+        return work
+
+    def run_cli(self, work, *args):
+        cmd = [sys.executable, str(self.SCRIPT), *args, str(work)]
+        return subprocess.run(
+            cmd, capture_output=True, text=True, encoding="utf-8"
+        )
+
+    def test_json_pass_keeps_exit_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            result = self.run_cli(work, "--stage", "skeleton", "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["status"], "pass")
+            self.assertEqual(payload["stage"], "skeleton")
+            self.assertEqual(payload["fails"], [])
+
+    def test_json_fail_has_rule_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            (work / "plan.md").unlink()
+            result = self.run_cli(work, "--stage", "skeleton", "--json")
+            self.assertEqual(result.returncode, 1)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["status"], "fail")
+            rule_ids = {item["rule_id"] for item in payload["fails"]}
+            self.assertIn("structure.plan.exists", rule_ids)
+
+    def test_text_output_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            result = self.run_cli(work, "--stage", "skeleton")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("SKELETON PASS", result.stdout)
+
+    def call_main(self, work, *args):
+        """直接调用 main()，覆盖 JSON 分支（subprocess 不计入覆盖率）。"""
+        out = io.StringIO()
+        argv = ["check_artifacts.py", *args, str(work)]
+        with mock.patch.object(sys, "argv", argv):
+            with contextlib.redirect_stdout(out):
+                code = check_artifacts.main()
+        return code, out.getvalue()
+
+    def test_json_main_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            code, out = self.call_main(work, "--stage", "skeleton", "--json")
+            self.assertEqual(code, 0)
+            payload = json.loads(out)
+            self.assertEqual(payload["status"], "pass")
+            self.assertEqual(payload["warnings"], [])
+
+    def test_json_main_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            (work / "plan.md").unlink()
+            code, out = self.call_main(work, "--stage", "skeleton", "--json")
+            self.assertEqual(code, 1)
+            payload = json.loads(out)
+            self.assertEqual(payload["status"], "fail")
+            self.assertTrue(payload["fails"])
 
 
 if __name__ == "__main__":
