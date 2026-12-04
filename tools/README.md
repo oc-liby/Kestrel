@@ -108,6 +108,16 @@ python tools/check_contracts.py --strict-refs   # P2 后
 python tools/check_links.py
 ```
 
+## reference_index.py
+
+为超过 800 行的参考文件生成/校验 `## 目录`（含行号），让「先看目录再按 offset 读取」的规则可执行；已有目录的文件不修改。
+
+```bash
+python tools/reference_index.py            # 为缺失目录的大文件生成
+python tools/reference_index.py --check    # CI：缺失即失败
+python tools/reference_index.py --dry-run  # 只列出将处理的文件
+```
+
 ## build_index.py
 
 从 CVE YAML 生成 `skills/cve-triage/data/aig-vuln/cve-index.json`（含组件/版本/规则）；`--check` 用于 CI。

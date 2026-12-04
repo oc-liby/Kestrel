@@ -1,5 +1,25 @@
 # SKILL: Race Conditions
 
+## 目录
+
+> 目录由 tools/reference_index.py 生成；行号基于本文件。
+
+- L23 Metadata
+- L28 Description
+- L31 Trigger Phrases
+- L35 Instructions for Claude
+- L46 Full Methodology
+- L50 Shortcut
+- L57 Mechanisms
+- L106 Hunt
+- L264 Vulnerabilities
+- L541 Impact Assessment
+- L567 Methodologies
+- L704 Advanced Race Condition Scenarios
+- L734 Remediation Recommendations
+- L814 Real World Cases and CVEs
+- L873 Burp Suite Testing Methods
+
 ## Metadata
 - **Skill Name**: race-condition
 - **Folder**: offensive-race-condition

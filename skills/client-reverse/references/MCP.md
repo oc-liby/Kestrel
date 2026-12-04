@@ -1,5 +1,31 @@
 # MCP 能力总文档
 
+## 目录
+
+> 目录由 tools/reference_index.py 生成；行号基于本文件。
+
+- L29 1. 文档目的
+- L45 2. 通用调用约定
+- L139 3. MCP 资源类通用接口
+- L192 4. `adb_mcp`：Android 设备控制与文件交互
+- L276 5. `charles`：Charles 抓包与会话分析
+- L366 6. `burp`：Burp Suite 协同操作
+- L441 7. `chrome_devtools`：浏览器自动化、页面诊断与性能分析
+- L552 8. `context7`：实时文档与示例检索
+- L615 9. `everything_search`：本地文件极速搜索
+- L649 10. `fetch`：通用网页抓取
+- L691 11. `frida_mcp`：Android 动态注入与运行时 Hook
+- L778 12. `ida_pro_mcp`：IDA Pro 静态分析与批处理重构
+- L965 13. `jadx`：APK 静态反编译与 Android 代码导航
+- L1067 14. `js_reverse`：Web 前端 JavaScript 逆向与断点调试
+- L1184 15. `memory`：结构化知识图谱记忆
+- L1269 16. `sequential_thinking`：分步思考辅助
+- L1333 17. `scrcpy_vision`：Android 可视化控制、UI 定位与无线调试
+- L1497 18. 结合 skill 编写的推荐分组
+- L1594 19. 写 skill 时可直接复用的提示词模板
+- L1636 20. 常见注意事项汇总
+- L1703 21. 总结
+
 ## 1. 文档目的
 
 本文档整理了当前会话里我可以直接调用的 MCP 能力，目标不是只做一份“工具清单”，而是提供一份适合后续编写 `skills` 的参考底稿。  
