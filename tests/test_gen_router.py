@@ -29,6 +29,25 @@ class GenRouterTest(unittest.TestCase):
     def test_entry_has_no_preamble(self):
         self.assertIsNone(gen_router.gen_preamble("pentest-flow"))
 
+    def test_minimal_set_rejects_unknown_skill(self):
+        with self.assertRaises(SystemExit):
+            gen_router.validate_minimal_set(
+                {"minimal_set": [{"signal": "x", "load": ["no-such-skill"]}]},
+                {"recon": {}},
+            )
+
+    def test_minimal_set_rejects_incomplete_item(self):
+        with self.assertRaises(SystemExit):
+            gen_router.validate_minimal_set(
+                {"minimal_set": [{"signal": "x"}]}, {"recon": {}}
+            )
+
+    def test_minimal_set_accepts_known_skills(self):
+        gen_router.validate_minimal_set(
+            {"minimal_set": [{"signal": "x", "load": ["recon"]}]},
+            {"recon": {}},
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -10,7 +10,7 @@ mandatory: [recon, web-pentest, vuln-discovery, cve-triage, ai-mcp-security, exp
 # 阶段顺序：生成表按此排序；未列出的阶段排在最后，按 id 字典序
 phase_order: [recon, vuln-discovery, exploitation, post-exploitation, reporting, cross-cutting]
 
-# 最小加载集：信号命中时，满足门禁所需的最小技能集合。
+# 最小加载集：信号命中时建议新增的最小技能集合（已加载的直接复用）。
 # 强制门禁仍需满足；本表只用于避免「顺手多加载」。均含 pentest-flow。
 minimal_set:
   - signal: "Web 目标（HTTP/HTTPS 响应）"

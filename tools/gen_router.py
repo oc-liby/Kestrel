@@ -64,7 +64,18 @@ def skill_costs():
     return costs
 
 
+def validate_minimal_set(routing, skills):
+    """校验 minimal_set 结构与技能名，避免生成幽灵技能。"""
+    for item in routing.get("minimal_set") or []:
+        if not item.get("signal") or not item.get("load"):
+            raise SystemExit("minimal_set 条目缺 signal/load")
+        for name in item["load"]:
+            if name not in skills:
+                raise SystemExit("minimal_set 技能不存在: %s" % name)
+
+
 def gen_routing_md(skills, routing, costs=None):
+    validate_minimal_set(routing, skills)
     mandatory = routing["mandatory"]
     phase_order = routing["phase_order"]
     entry = routing["entry"]
@@ -113,9 +124,9 @@ def gen_routing_md(skills, routing, costs=None):
     if minimal:
         lines += [
             "",
-            "## 最小加载集（信号命中时够用即可）",
+            "## 最小加载集（信号命中时新增，避免顺手多加载）",
             "",
-            "> 强制门禁仍需满足；本表只列该信号下的最小集合，避免顺手多加载。均含 `pentest-flow`。",
+            "> 强制门禁仍需满足；本表只列该信号下建议新增的最小集合，已加载的直接复用。均含 `pentest-flow`。",
             "",
             "| 信号 | 加载 |",
             "|---|---|",

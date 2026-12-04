@@ -82,6 +82,50 @@ class CheckProcessTest(unittest.TestCase):
             self.assertIn("## 目录", path.read_text(encoding="utf-8"))
             self.assertEqual(reference_index.check(tmp), [])
 
+    def test_check_detects_stale_line_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_ref(tmp, "big.md", big_lines())
+            reference_index.process(tmp)
+            text = path.read_text(encoding="utf-8")
+            # 在首个二级标题前插入一行，目录行号整体 +1
+            path.write_text(
+                text.replace("## A", "extra\n## A", 1),
+                encoding="utf-8",
+                newline="\n",
+            )
+            issues = reference_index.check(tmp)
+            self.assertTrue([i for i in issues if "已过期" in i], issues)
+
+    def test_check_detects_renamed_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_ref(tmp, "big.md", big_lines())
+            reference_index.process(tmp)
+            text = path.read_text(encoding="utf-8")
+            path.write_text(
+                text.replace("## B", "## C", 1), encoding="utf-8", newline="\n"
+            )
+            issues = reference_index.check(tmp)
+            self.assertTrue([i for i in issues if "已过期" in i], issues)
+
+    def test_check_detects_missing_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_ref(tmp, "big.md", big_lines())
+            reference_index.process(tmp)
+            text = path.read_text(encoding="utf-8")
+            path.write_text(
+                text.replace("- L10 A\n", "", 1), encoding="utf-8", newline="\n"
+            )
+            issues = reference_index.check(tmp)
+            self.assertTrue([i for i in issues if "已过期" in i], issues)
+
+    def test_check_skips_manual_dir(self):
+        """手工维护目录（有分组、无生成器说明）不参与时效校验。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            manual = ["# big", "", "## 目录", "", "> 手工维护", "", "**分组**",
+                      "- L10 A", ""] + big_lines()
+            make_ref(tmp, "big.md", manual)
+            self.assertEqual(reference_index.check(tmp), [])
+
     def test_dry_run_does_not_write(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = make_ref(tmp, "big.md", big_lines())
