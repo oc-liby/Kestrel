@@ -13,7 +13,7 @@
     python tools/check_skill_args.py
     python tools/check_skill_args.py --json
 
-退出码：0 = PASS，1 = 命中。
+退出码：0 = PASS，1 = 命中或检查无法执行。
 """
 
 import argparse
@@ -23,13 +23,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKILLS = ROOT / "skills"
 
 # 只匹配位置参数/ARGUMENTS；避开 ${IFS}、${7*7}、$?、$EVID 等。
+# $ARGUMENTS 用 ASCII 边界：中文属于 \w，\b 会让 `$ARGUMENTS后` 漏报。
 PATTERNS = [
     re.compile(r"\$[1-9](?![0-9])"),
     re.compile(r"\$@"),
-    re.compile(r"\$ARGUMENTS\b"),
+    re.compile(r"\$ARGUMENTS(?![A-Za-z0-9_])"),
     re.compile(r"\$\{[1-9](?:\}|:)"),
     re.compile(r"\$\{@\}"),
     re.compile(r"\$\{ARGUMENTS\}"),
@@ -42,7 +42,7 @@ HINT = (
 
 
 def iter_skills(root):
-    return sorted(Path(root).glob("skills/*/SKILL.md"))
+    return sorted((Path(root) / "skills").glob("*/SKILL.md"))
 
 
 def scan_text(text):
@@ -57,16 +57,39 @@ def scan_text(text):
 
 
 def check(root):
+    root = Path(root)
+    skills_dir = root / "skills"
+    # 门禁必须 fail-closed：目录不存在时不能当作「没有命中的技能」。
+    if not skills_dir.is_dir():
+        return [
+            {
+                "kind": "root",
+                "file": str(skills_dir),
+                "line": 0,
+                "match": "",
+                "text": "skills 目录不存在，检查未执行",
+            }
+        ]
     issues = []
     for path in iter_skills(root):
         try:
             text = path.read_text(encoding="utf-8")
-        except OSError as exc:
-            issues.append({"file": str(path), "line": 0, "match": "", "text": str(exc)})
+        except (OSError, UnicodeDecodeError) as exc:
+            kind = "decode" if isinstance(exc, UnicodeDecodeError) else "io"
+            issues.append(
+                {
+                    "kind": kind,
+                    "file": str(path.relative_to(root)),
+                    "line": 0,
+                    "match": "",
+                    "text": "%s: %s" % (type(exc).__name__, exc),
+                }
+            )
             continue
         for lineno, match, line in scan_text(text):
             issues.append(
                 {
+                    "kind": "placeholder",
                     "file": str(path.relative_to(root)),
                     "line": lineno,
                     "match": match,
@@ -86,7 +109,11 @@ def main():
         description="检查 SKILL.md 中会被技能加载替换的位置参数"
     )
     parser.add_argument("--json", action="store_true", help="机器可读输出")
-    parser.add_argument("--root", default=str(ROOT))
+    parser.add_argument(
+        "--root",
+        default=str(ROOT),
+        help="仓库根目录（默认脚本所在仓库；测试用）",
+    )
     args = parser.parse_args()
 
     issues = check(args.root)
@@ -98,11 +125,19 @@ def main():
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 1 if issues else 0
     if issues:
-        print("FAIL: %d 处位置参数占位符" % len(issues))
+        placeholders = [item for item in issues if item["kind"] == "placeholder"]
+        if len(placeholders) == len(issues):
+            print("FAIL: %d 处位置参数占位符" % len(issues))
+        else:
+            print("FAIL: 检查未通过（%d 个问题）" % len(issues))
         for item in issues:
-            print("- %s:%d %s" % (item["file"], item["line"], item["match"]))
-            print("  " + item["text"])
-        print("提示: " + HINT)
+            if item["kind"] == "placeholder":
+                print("- %s:%d %s" % (item["file"], item["line"], item["match"]))
+                print("  " + item["text"])
+            else:
+                print("- %s: %s" % (item["file"], item["text"]))
+        if placeholders:
+            print("提示: " + HINT)
         return 1
     print("PASS: SKILL.md 无位置参数占位符")
     return 0

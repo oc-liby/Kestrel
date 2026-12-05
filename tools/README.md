@@ -117,7 +117,7 @@ python tools/check_skill_args.py
 python tools/check_skill_args.py --json
 ```
 
-命中时改写成等价且不含占位符的写法（如 `tr -s ' ' | cut -d' ' -f1-3`），或把含参数的示例移到 `references/`。
+命中时改写成等价且不含占位符的写法（如 `tr -s ' ' | cut -d' ' -f1-3`），或把含参数的示例移到 `references/`。仓库缺少 `skills/` 目录、或文件无法读取/不是 UTF-8 时同样以非零退出，错误项会出现在 `--json` 的 `issues` 中（`kind` 为 `root`/`io`/`decode`）。
 
 ## reference_index.py
 
