@@ -38,6 +38,20 @@ python tools/check_artifacts.py --check-tmp Work/OC-<target>
 
 退出码：`0` = 结构 PASS，`1` = FAIL，`2` = 参数错误。
 
+## skill_gap.py（薄封装）
+
+运行时实现在 `skills/pentest-flow/scripts/skill_gap.py`。给定闭包信号或技能名，
+对照 `routing.generated.json` 与 `Work/OC-<target>/plan.md` 计算缺哪些技能、
+哪些数据前置未具备。只读，不修改产物。
+
+```bash
+python3 tools/skill_gap.py --signal web --work Work/OC-<target>
+python3 tools/skill_gap.py --skill exploitation --work Work/OC-<target>
+python3 tools/skill_gap.py --signal web --work Work/OC-<target> --json
+```
+
+退出码：`0` = 无缺口，`1` = 有缺口，`2` = 参数/文件错误。
+
 ## new_engagement.py
 
 生成 `Work/OC-<target>/` 骨架。运行时实现在 `skills/pentest-flow/scripts/new_engagement.py`，随技能安装。

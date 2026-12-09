@@ -160,6 +160,11 @@ def gen_router_json(skills, routing, costs, entry):
         "entry": entry,
         "skills": {},
         "closures": closures,
+        "signals": {
+            item["key"]: item.get("signal", item["key"])
+            for item in routing.get("closure_seeds") or []
+            if item.get("key")
+        },
         "data_producers": routing.get("data_producers") or {},
     }
     for name in sorted(skills):

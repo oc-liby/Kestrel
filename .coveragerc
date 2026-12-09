@@ -8,6 +8,7 @@ source =
 omit =
     tools/check_artifacts.py
     tools/query_cve.py
+    tools/skill_gap.py
     # 无单元测试、仅在 CI 中直接执行的校验/构建脚本
     tools/build_index.py
     tools/check_data.py
