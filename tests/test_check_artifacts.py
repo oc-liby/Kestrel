@@ -1107,6 +1107,31 @@ def mutate(work, rule):
             "roe.yaml",
             BASE_ROE.replace("contract_version: 2", "contract_version: 1"),
         )
+    elif detector == "table_evidence_exists":
+        if rule.get("params", {}).get("table") == "asset_baseline":
+            _replace_plan(
+                work,
+                "| 80 | http | demo 1.0 | demo | evidence/src/x.txt |",
+                "| 80 | http | demo 1.0 | demo | 会话探测输出 |",
+            )
+        else:
+            _replace_plan(
+                work,
+                "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+                "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/missing.txt | - |",
+            )
+    elif detector == "ledger_status_absent":
+        _replace_plan(
+            work,
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | testing | evidence/src/x.txt | - |",
+        )
+    elif detector == "findings_evidence_required":
+        _write(
+            work,
+            "findings.md",
+            BASE_FINDINGS.replace("- 证据：evidence/src/x.txt\n", ""),
+        )
     else:
         raise AssertionError("no mutator for detector: " + detector)
 

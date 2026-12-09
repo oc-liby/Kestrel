@@ -65,8 +65,8 @@ class NewEngagementTest(unittest.TestCase):
             work = new_engagement.create_engagement("10.0.0.5", Path(tmp))
             plan = (work / "plan.md").read_text(encoding="utf-8")
             roe = (work / "roe.yaml").read_text(encoding="utf-8")
-            self.assertIn("<!-- artifact_contract: 2 -->", plan)
-            self.assertIn("contract_version: 2", roe)
+            self.assertIn("<!-- artifact_contract: 3 -->", plan)
+            self.assertIn("contract_version: 3", roe)
 
     def test_generated_plan_passes_skeleton(self):
         with tempfile.TemporaryDirectory() as tmp:

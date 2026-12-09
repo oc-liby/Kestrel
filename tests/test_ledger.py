@@ -441,5 +441,53 @@ class AuditTest(unittest.TestCase):
         self.assertIn("ledger.evidence.orphan", out)
 
 
+class FreezeAndChainTest(unittest.TestCase):
+    def test_freeze_blocks_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            code, _, _ = run(work, "freeze")
+            self.assertEqual(code, 0)
+            code, _, err = add_auth(work, endpoint="/x")
+        self.assertEqual(code, 1)
+        self.assertIn("已冻结", err)
+
+    def test_freeze_detects_manual_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "freeze")
+            text = (work / "plan.md").read_text(encoding="utf-8")
+            text = text.replace("| untested |", "| confirmed |", 1)
+            (work / "plan.md").write_text(text, encoding="utf-8")
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 1)
+        self.assertIn("ledger.freeze.intact", out)
+
+    def test_hash_chain_detects_deletion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            path = ledger.event_path(work)
+            lines = path.read_text(encoding="utf-8").splitlines()
+            del lines[len(lines) // 2]
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 1)
+        self.assertIn("ledger.hash.chain", out)
+
+    def test_chain_valid_after_commands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/src/x.txt")
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ledger.hash.chain", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

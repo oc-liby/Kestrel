@@ -1,6 +1,6 @@
 schema_version: 1
 
-contract_version: 2
+contract_version: 3
 stages: [skeleton, active, end]
 
 products:
@@ -20,7 +20,7 @@ products:
   forbidden: [report.md]
 
 plan:
-  version_marker: 'artifact_contract: 2'
+  version_marker: 'artifact_contract: 3'
   template_placeholders: ["{{TARGET}}", "{{DATE}}", "{{TIME}}"]
   required_sections:
     - "## 资产基线"
@@ -250,6 +250,11 @@ rules:
     detector: asset_baseline_coverage
     stages: [active, end]
     severity: {active: warn, end: fail}
+  - id: table.asset_baseline.evidence_exists
+    detector: table_evidence_exists
+    params: {table: asset_baseline}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
 
   - id: table.conditional_section.nonempty
     detector: conditional_section_nonempty
@@ -290,6 +295,11 @@ rules:
     severity: {active: warn, end: fail}
   - id: table.attack_ledger.evidence_path
     detector: table_evidence_path
+    params: {table: attack_ledger}
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: table.attack_ledger.evidence_exists
+    detector: table_evidence_exists
     params: {table: attack_ledger}
     stages: [active, end]
     severity: {active: warn, end: fail}
@@ -359,6 +369,10 @@ rules:
     stages: [active, end]
     severity: {active: warn, end: fail}
     params: {opt_in: true}
+  - id: findings.evidence_required
+    detector: findings_evidence_required
+    stages: [active, end]
+    severity: {active: warn, end: fail}
 
   - id: end_check.table
     detector: end_check_table
@@ -385,6 +399,11 @@ rules:
     detector: review_rounds
     stages: [active, end]
     severity: {active: warn, end: fail}
+  - id: ledger.status_absent
+    detector: ledger_status_absent
+    stages: [end]
+    severity: {end: fail}
+    params: {statuses: [testing, untested]}
   - id: review.structure
     detector: review_structure
     stages: [end]

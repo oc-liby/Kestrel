@@ -28,7 +28,7 @@ class ContractStructureTest(unittest.TestCase):
         self.rule_ids = [rule["id"] for rule in self.rules]
 
     def test_contract_parses(self):
-        self.assertEqual(self.contract["contract_version"], 2)
+        self.assertEqual(self.contract["contract_version"], 3)
         self.assertEqual(set(self.contract["stages"]), STAGES)
 
     def test_rule_ids_unique(self):

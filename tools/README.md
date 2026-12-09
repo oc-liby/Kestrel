@@ -80,11 +80,13 @@ python3 tools/ledger.py import --work Work/OC-<target>
 python3 tools/ledger.py audit --work Work/OC-<target> --stage active
 python3 tools/ledger.py audit --work Work/OC-<target> --stage end --json
 python3 tools/ledger.py report --work Work/OC-<target>
+python3 tools/ledger.py freeze --work Work/OC-<target>
 ```
 
-`audit` 检查 testing/untested 清零、技能加载时序、证据存在与哈希、孤儿证据、
-覆盖清单一致性、假设 testing、findings 证据；`report` 生成
-`evidence/ledger-report.md`。退出码：`0` = 无 FAIL，`1` = 有 FAIL。
+`audit` 检查 testing/untested 清零、技能加载时序、证据存在与哈希、事件哈希链、
+freeze 完整性、孤儿证据、覆盖清单一致性、假设 testing、findings 证据；`report` 生成
+`evidence/ledger-report.md`；`freeze` 在用户确认结束后冻结受保护章节，之后拒绝写账本。
+退出码：`0` = 无 FAIL，`1` = 有 FAIL。
 
 退出码：`0` = 成功，`1` = 校验拒绝，`2` = 参数/文件错误。
 

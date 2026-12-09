@@ -49,7 +49,7 @@ class GenArtifactsTest(unittest.TestCase):
         for table in self.contract["tables"].values():
             for status in table.get("statuses", []):
                 self.assertIn(status, text)
-        self.assertIn("artifact_contract: 2", text)
+        self.assertIn("artifact_contract: 3", text)
 
     def test_check_detects_tampering(self):
         path = self.root / gen_artifacts.SCHEMA_MD
@@ -59,8 +59,8 @@ class GenArtifactsTest(unittest.TestCase):
     def test_templates_generated_with_version_marker(self):
         plan = self.read(gen_artifacts.TEMPLATE_PLAN)
         roe = self.read(gen_artifacts.TEMPLATE_ROE)
-        self.assertIn("<!-- artifact_contract: 2 -->", plan)
-        self.assertIn("contract_version: 2", roe)
+        self.assertIn("<!-- artifact_contract: 3 -->", plan)
+        self.assertIn("contract_version: 3", roe)
 
     def test_template_prefills_conditional_sections(self):
         """条件章节预置表头，避免 agent 临场自创格式。"""
