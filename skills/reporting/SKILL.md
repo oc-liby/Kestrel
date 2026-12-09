@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: [findings, attack_path, permission_ledger, env_map, web_coverage]
+  produces: []
   triggers:
     - "用户明确要求报告"
   layer: "knowledge"

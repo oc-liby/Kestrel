@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow, ai-mcp-security, client-reverse, intranet-pentest-advanced, pentest-tools, web-security-advanced]
+  consumes: []
+  produces: []
   triggers:
     - "需要一个方向的完整 payload 清单做覆盖核对"
   layer: "flow"

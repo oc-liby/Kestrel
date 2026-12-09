@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""gen_router 的回归测试：生成幂等、preamble 幂等。"""
+"""gen_router 的回归测试：生成幂等、preamble 幂等、依赖闭包。"""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -46,6 +47,65 @@ class GenRouterTest(unittest.TestCase):
         gen_router.validate_minimal_set(
             {"minimal_set": [{"signal": "x", "load": ["recon"]}]},
             {"recon": {}},
+        )
+
+    def test_closure_adds_requires_default(self):
+        skills = {
+            "pentest-flow": {"metadata": {"requires": []}},
+            "pentest-tools": {"metadata": {"requires": ["pentest-flow"]}},
+            "post-exploitation": {
+                "metadata": {"requires": ["pentest-flow", "pentest-tools"]}
+            },
+        }
+        self.assertEqual(
+            gen_router.closure(["post-exploitation"], skills, "pentest-flow"),
+            ["pentest-tools", "post-exploitation"],
+        )
+
+    def test_closure_does_not_reverse_data_edges(self):
+        skills = {
+            "pentest-flow": {"metadata": {"requires": []}},
+            "producer": {
+                "metadata": {
+                    "requires": ["pentest-flow"],
+                    "produces": ["asset_baseline"],
+                }
+            },
+            "consumer": {
+                "metadata": {
+                    "requires": ["pentest-flow"],
+                    "consumes": ["asset_baseline"],
+                }
+            },
+        }
+        self.assertEqual(
+            gen_router.closure(["consumer"], skills, "pentest-flow"), ["consumer"]
+        )
+
+    def test_closure_missing_skill_raises(self):
+        with self.assertRaises(SystemExit):
+            gen_router.closure(["missing"], {}, None)
+
+    def test_validate_data_fields_rejects_unknown(self):
+        with self.assertRaises(SystemExit):
+            gen_router.validate_data_fields(
+                {"x": {"metadata": {"consumes": ["nope"]}}}
+            )
+
+    def test_router_json_idempotent(self):
+        routing = yaml.safe_load(
+            gen_router.ROUTING_YAML.read_text(encoding="utf-8")
+        )
+        skills = gen_router.load_skills()
+        costs = gen_router.skill_costs()
+        first = gen_router.gen_router_json(skills, routing, costs, "pentest-flow")
+        second = gen_router.gen_router_json(skills, routing, costs, "pentest-flow")
+        self.assertEqual(first, second)
+        data = json.loads(first)
+        self.assertIn("web", data["closures"])
+        self.assertEqual(
+            data["skills"]["web-pentest"]["consumes"],
+            ["asset_baseline", "deep_checklist"],
         )
 
 

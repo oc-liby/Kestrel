@@ -84,5 +84,62 @@ class ContractsTest(unittest.TestCase):
         self.assertFalse([i for i in issues if "跨技能引用" in i], issues)
 
 
+class DataGraphTest(unittest.TestCase):
+    @staticmethod
+    def metas(mapping):
+        return {
+            name: {"meta": {"requires": req, "consumes": cons, "produces": prod}}
+            for name, (req, cons, prod) in mapping.items()
+        }
+
+    def test_unknown_artifact_fails(self):
+        issues, _ = cc.check_data_graph(self.metas({"a": ([], ["nope"], [])}))
+        self.assertTrue([i for i in issues if "非法值" in i], issues)
+
+    def test_broken_consumes_fails(self):
+        issues, _ = cc.check_data_graph(
+            self.metas({"a": ([], ["asset_baseline"], [])})
+        )
+        self.assertTrue([i for i in issues if "断链" in i], issues)
+
+    def test_lenient_turns_break_into_warning(self):
+        issues, warnings = cc.check_data_graph(
+            self.metas({"a": ([], ["asset_baseline"], [])}), lenient=True
+        )
+        self.assertFalse([i for i in issues if "断链" in i], issues)
+        self.assertTrue([w for w in warnings if "断链" in w], warnings)
+
+    def test_satisfied_consumes_passes(self):
+        issues, warnings = cc.check_data_graph(
+            self.metas({
+                "a": ([], [], ["asset_baseline"]),
+                "b": ([], ["asset_baseline"], []),
+            })
+        )
+        self.assertEqual(issues, [])
+        self.assertEqual(warnings, [])
+
+    def test_closure_seeds_unknown_skill(self):
+        issues = []
+        cc.check_closure_seeds(
+            {"closure_seeds": [{"key": "x", "load": ["nope"]}]},
+            {"a": {}},
+            issues,
+        )
+        self.assertTrue([i for i in issues if "技能不存在" in i], issues)
+
+    def test_closure_seeds_duplicate_key(self):
+        issues = []
+        cc.check_closure_seeds(
+            {"closure_seeds": [
+                {"key": "x", "load": ["a"]},
+                {"key": "x", "load": ["a"]},
+            ]},
+            {"a": {}},
+            issues,
+        )
+        self.assertTrue([i for i in issues if "重复" in i], issues)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

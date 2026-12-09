@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: []
+  produces: [findings]
   triggers:
     - "请求有签名 / 加密体 / 前端混淆，需要还原签名或请求链"
   layer: "skill"

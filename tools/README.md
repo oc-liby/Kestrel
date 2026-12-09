@@ -83,7 +83,7 @@ python tools/check_skill_budget.py
 
 ## gen_router.py
 
-从技能 frontmatter + `meta/routing.yaml` 生成 `skills/pentest-flow/references/routing.generated.md` 与各技能前置声明；`--check` 用于 CI。
+从技能 frontmatter + `meta/routing.yaml` 生成 `skills/pentest-flow/references/routing.generated.md`、`routing.generated.json`（运行时脚本零依赖读取）与各技能前置声明；`--check` 用于 CI。
 
 ```bash
 python tools/gen_router.py            # 生成/更新
@@ -93,7 +93,7 @@ python tools/gen_router.py --dry-run  # 列出将变更的文件
 
 ## check_contracts.py
 
-校验 26 个技能 frontmatter 的必填字段、`entry` 唯一、`requires` 无环且指向存在；跨技能直接引用按 `requires` 声明放行，其余在 `--strict-refs` 下 FAIL（CI 已启用）。
+校验 26 个技能 frontmatter 的必填字段、`entry` 唯一、`requires` 无环且指向存在、`consumes`/`produces` 词表与断链；跨技能直接引用按 `requires` 声明放行，其余在 `--strict-refs` 下 FAIL（CI 已启用）。分批落地时 `--lenient-graph` 可把断链降级为 WARN，CI 不使用。
 
 ```bash
 python tools/check_contracts.py

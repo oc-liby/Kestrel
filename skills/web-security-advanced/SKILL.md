@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: [deep_checklist]
+  produces: [findings]
   triggers:
     - "深度清单的协议 / 逻辑 / 文件类需要展开（走私、OAuth、GraphQL、竞态、文件包含等）"
   layer: "skill"

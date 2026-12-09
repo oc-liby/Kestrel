@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: [asset_baseline]
+  produces: [deep_checklist]
   triggers:
     - "有 HTTP/API 接口面，开始列深度清单前"
     - "深度清单开始前"

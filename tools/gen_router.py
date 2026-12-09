@@ -7,6 +7,7 @@
   python tools/gen_router.py --dry-run  # 列出将变更的文件
 """
 import argparse
+import json
 import re
 import sys
 import pathlib
@@ -22,6 +23,19 @@ ROUTING_YAML = ROOT / "meta" / "routing.yaml"
 
 BEGIN = "<!-- BEGIN GENERATED PREAMBLE -->"
 END = "<!-- END GENERATED PREAMBLE -->"
+
+# consumes/produces 的词表，与 meta/artifact-contract.yaml 的表/产物对齐
+ARTIFACT_IDS = {
+    "asset_baseline",
+    "deep_checklist",
+    "hypothesis",
+    "permission_ledger",
+    "channel",
+    "env_map",
+    "attack_path",
+    "web_coverage",
+    "findings",
+}
 
 
 def read_frontmatter(path):
@@ -64,6 +78,103 @@ def skill_costs():
     return costs
 
 
+def validate_data_fields(skills):
+    """校验 consumes/produces 是列表且在词表内；断链由 check_contracts 负责。"""
+    for name, fm in skills.items():
+        meta = fm.get("metadata", {})
+        for field in ("consumes", "produces"):
+            values = meta.get(field) or []
+            if not isinstance(values, list):
+                raise SystemExit("%s: %s 必须是列表" % (name, field))
+            for value in values:
+                if value not in ARTIFACT_IDS:
+                    raise SystemExit("%s: %s 非法值 %s" % (name, field, value))
+
+
+def closure(seed_load, skills, entry=None):
+    """closure_seeds 的 load 是权威集合；
+    只补每个技能的 requires 默认前置（如 pentest-tools），
+    不沿 consumes/produces 反向推导，避免多生产者导致闭包膨胀。"""
+    result = []
+    seen = set()
+
+    def visit(name):
+        if name in seen:
+            return
+        if name not in skills:
+            raise SystemExit("closure 技能不存在: %s" % name)
+        seen.add(name)
+        for req in skills[name].get("metadata", {}).get("requires") or []:
+            visit(req)
+        result.append(name)
+
+    for name in seed_load:
+        visit(name)
+    if entry:
+        result = [name for name in result if name != entry]
+    return result
+
+
+def gen_closure_md(skills, routing, costs, entry=None):
+    """生成 routing.generated.md 的「依赖闭包」小节。"""
+    seeds = routing.get("closure_seeds") or []
+    if not seeds:
+        return []
+    lines = [
+        "",
+        "## 依赖闭包（信号 → 加载包）",
+        "",
+        "| 信号 | 加载包（依赖序） | 数据前置 | 可并行 | ~tok |",
+        "|---|---|---|---|---|",
+    ]
+    for item in seeds:
+        if not item.get("key") or not item.get("signal") or not item.get("load"):
+            raise SystemExit("closure_seeds 条目缺 key/signal/load")
+        names = closure(item["load"], skills, entry)
+        tokens = sum(costs.get(name, (0, 0))[1] for name in names)
+        consumes = sorted({
+            data
+            for name in names
+            for data in skills[name].get("metadata", {}).get("consumes") or []
+        })
+        load_text = " → ".join("`%s`" % name for name in names)
+        lines.append("| %s | %s | %s | %s | %.1fk |" % (
+            item["signal"],
+            load_text,
+            " → ".join(consumes) if consumes else "—",
+            item.get("parallel", "—"),
+            tokens / 1000.0,
+        ))
+    return lines
+
+
+def gen_router_json(skills, routing, costs, entry):
+    """生成 routing.generated.json：运行时脚本零依赖读取。"""
+    closures = {}
+    for item in routing.get("closure_seeds") or []:
+        if not item.get("key"):
+            raise SystemExit("closure_seeds 条目缺 key")
+        closures[item["key"]] = closure(item["load"], skills, entry)
+    data = {
+        "schema_version": 1,
+        "entry": entry,
+        "skills": {},
+        "closures": closures,
+        "data_producers": routing.get("data_producers") or {},
+    }
+    for name in sorted(skills):
+        meta = skills[name].get("metadata", {})
+        cost = costs.get(name, (0, 0))
+        data["skills"][name] = {
+            "requires": meta.get("requires") or [],
+            "consumes": meta.get("consumes") or [],
+            "produces": meta.get("produces") or [],
+            "phase": meta.get("phase", ""),
+            "cost": {"lines": cost[0], "tokens": cost[1]},
+        }
+    return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
 def validate_minimal_set(routing, skills):
     """校验 minimal_set 结构与技能名，避免生成幽灵技能。"""
     for item in routing.get("minimal_set") or []:
@@ -76,6 +187,7 @@ def validate_minimal_set(routing, skills):
 
 def gen_routing_md(skills, routing, costs=None):
     validate_minimal_set(routing, skills)
+    validate_data_fields(skills)
     mandatory = routing["mandatory"]
     phase_order = routing["phase_order"]
     entry = routing["entry"]
@@ -135,6 +247,8 @@ def gen_routing_md(skills, routing, costs=None):
             load = " → ".join("`%s`" % name for name in item["load"])
             lines.append("| %s | %s |" % (item["signal"], load))
 
+    lines += gen_closure_md(skills, routing, costs, entry)
+
     lines += [
         "",
         "## 技能清单（%d）" % len(skills),
@@ -192,14 +306,20 @@ def main():
 
     routing = yaml.safe_load(ROUTING_YAML.read_text(encoding="utf-8"))
     skills = load_skills()
-    routing_md = gen_routing_md(skills, routing)
+    costs = skill_costs()
+    routing_md = gen_routing_md(skills, routing, costs)
+    routing_json = gen_router_json(skills, routing, costs, routing["entry"])
 
     out_path = ROOT / routing["output"]["file"]
+    json_path = ROOT / routing["output"]["json_file"]
     changes = []
 
     current = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
     if current != routing_md:
         changes.append(out_path)
+    current_json = json_path.read_text(encoding="utf-8") if json_path.exists() else ""
+    if current_json != routing_json:
+        changes.append(json_path)
 
     preambles = {}
     for name in skills:
@@ -228,9 +348,11 @@ def main():
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(routing_md, encoding="utf-8", newline="\n")
+    json_path.write_text(routing_json, encoding="utf-8", newline="\n")
     for md, text in preambles.items():
         md.write_text(text, encoding="utf-8", newline="\n")
     print("已生成: %s" % out_path.relative_to(ROOT))
+    print("已生成: %s" % json_path.relative_to(ROOT))
     print("已更新 preamble: %d 个技能" % len(preambles))
     return 0
 

@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: []
+  produces: []
   triggers:
     - "遇到编码 / 哈希 / 加密数据要还原（JWT、AES 密文、哈希识别等）"
   layer: "knowledge"

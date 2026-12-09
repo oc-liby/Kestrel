@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: []
+  produces: [asset_baseline]
   triggers:
     - "目标已确定（IP / 域名 / URL）"
     - "侦察前"

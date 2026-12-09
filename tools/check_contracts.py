@@ -21,6 +21,17 @@ PHASE_ENUM = {"flow", "recon", "vuln-discovery", "exploitation",
               "post-exploitation", "reporting", "cross-cutting"}
 LAYER_ENUM = {"constitution", "flow", "skill", "knowledge"}
 RISK_ENUM = {"none", "low", "medium", "high"}
+ARTIFACT_IDS = {
+    "asset_baseline",
+    "deep_checklist",
+    "hypothesis",
+    "permission_ledger",
+    "channel",
+    "env_map",
+    "attack_path",
+    "web_coverage",
+    "findings",
+}
 
 
 def parse_frontmatter(path):
@@ -120,6 +131,56 @@ def check_graph(metas, issues):
     return entry
 
 
+def check_data_graph(metas, lenient=False):
+    """校验 consumes/produces 的词表与断链。
+
+    断链默认 FAIL；lenient=True 时降级为 WARN（仅用于分批落地，CI 不启用）。
+    """
+    issues, warnings = [], []
+    produced = set()
+    for name, v in metas.items():
+        meta = v["meta"]
+        for field in ("consumes", "produces"):
+            values = meta.get(field) or []
+            if not isinstance(values, list):
+                issues.append("%s: %s 必须是列表" % (name, field))
+                continue
+            for value in values:
+                if not isinstance(value, str) or value not in ARTIFACT_IDS:
+                    issues.append("%s: %s 非法值 %r" % (name, field, value))
+        for value in meta.get("produces") or []:
+            if isinstance(value, str) and value in ARTIFACT_IDS:
+                produced.add(value)
+
+    for name, v in metas.items():
+        for value in v["meta"].get("consumes") or []:
+            if not isinstance(value, str) or value not in ARTIFACT_IDS:
+                continue
+            if value not in produced:
+                message = "consumes 断链: %s -> %s" % (name, value)
+                (warnings if lenient else issues).append(message)
+    return issues, warnings
+
+
+def check_closure_seeds(routing, metas, issues):
+    """校验 routing.yaml 的 closure_seeds：key 唯一、技能存在、load 非空。"""
+    seen = set()
+    for item in routing.get("closure_seeds") or []:
+        key = item.get("key")
+        if not key:
+            issues.append("closure_seeds 条目缺 key")
+            continue
+        if key in seen:
+            issues.append("closure_seeds key 重复: %s" % key)
+        seen.add(key)
+        load = item.get("load") or []
+        if not load:
+            issues.append("closure_seeds[%s] load 为空" % key)
+        for name in load:
+            if name not in metas:
+                issues.append("closure_seeds[%s] 技能不存在: %s" % (key, name))
+
+
 def scan_cross_refs(metas, entry):
     """非 entry 技能直接引用其他能力包 references/ 的数量与样例。
 
@@ -157,10 +218,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--strict-refs", action="store_true",
                     help="跨技能引用也计入 FAIL（全下沉后 CI 已启用）")
+    ap.add_argument("--lenient-graph", action="store_true",
+                    help="consumes 断链只 WARN（分批落地用，CI 不启用）")
     args = ap.parse_args()
 
     metas, issues = collect()
     entry = check_graph(metas, issues)
+    data_issues, data_warnings = check_data_graph(metas, args.lenient_graph)
+    issues.extend(data_issues)
+    for warning in data_warnings:
+        print("WARN:", warning)
+    routing_path = ROOT / "meta" / "routing.yaml"
+    if routing_path.exists():
+        routing = yaml.safe_load(routing_path.read_text(encoding="utf-8")) or {}
+        check_closure_seeds(routing, metas, issues)
     refs = scan_cross_refs(metas, entry)
 
     if refs:

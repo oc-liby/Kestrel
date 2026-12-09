@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: [asset_baseline]
+  produces: []
   triggers:
     - "请求被 WAF 拦截（403 / 406 / 拦截页），已有绕过方法不够"
   layer: "knowledge"

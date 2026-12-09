@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: [asset_baseline]
+  produces: [findings]
   triggers:
     - "发现 TLS/SSL 服务，需要测试协议实现/证书/降级"
     - "需要评估证书校验、固定、HSTS 或 mTLS"

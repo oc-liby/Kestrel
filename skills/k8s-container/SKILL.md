@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: ["pentest-flow"]
+  consumes: [findings, env_map]
+  produces: [env_map, permission_ledger, attack_path]
   triggers:
     - "发现明确的 K8s 迹象：6443/10250 端口、kubeconfig、service account token、docker.sock、hostPath、集群域名/证书"
     - "拿到 Pod/容器执行能力，或确认运行在 K8s 工作负载中（cgroup/SA token/挂载特征）"

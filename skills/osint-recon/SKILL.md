@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: []
+  produces: [asset_baseline]
   triggers:
     - "目标只有域名 / 公司名，需要子域、证书、人员等公开情报"
   layer: "flow"

@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: []
+  produces: []
   triggers:
     - "用户声明任务为 HackerOne 项目"
   layer: "knowledge"

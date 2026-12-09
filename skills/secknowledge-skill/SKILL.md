@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: []
+  produces: []
   triggers:
     - "需要方法论映射或案例检索（WooYun / GAARM / OWASP 归类）"
   layer: "knowledge"

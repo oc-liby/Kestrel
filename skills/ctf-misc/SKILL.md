@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: []
+  produces: [findings]
   triggers:
     - "用户声明任务为 CTF 靶场"
     - "拿到受限 shell / jail，需要逃逸"

@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: []
+  produces: [findings]
   triggers:
     - "用户声明任务为 CTF 靶场"
     - "遇到密码学构造攻击：RSA 弱参数、AES 模式缺陷、PRNG 可预测"

@@ -5,6 +5,8 @@ metadata:
   version: "0.1.0"
   entry: false
   requires: [pentest-flow]
+  consumes: [deep_checklist]
+  produces: [findings]
   triggers:
     - "需要完整攻击链路（K8s / CI-CD / 云 / 供应链），现有技能只覆盖单点手法"
   layer: "knowledge"

@@ -24,6 +24,40 @@ minimal_set:
   - signal: "K8s 迹象"
     load: [k8s-container]
 
+# 闭包种子：信号 → 技能（权威集合；生成器只补 requires 默认前置，不反向推导数据边）
+closure_seeds:
+  - key: web
+    signal: "Web 目标（HTTP/HTTPS 响应）"
+    load: [recon, vuln-discovery, web-pentest]
+    parallel: "recon 与 vuln-discovery 部分并行"
+  - key: shell
+    signal: "拿到 exec/shell"
+    load: [post-exploitation]
+    parallel: "通道判定与 env-map 重画并行"
+  - key: ai
+    signal: "AI/Agent/MCP 端点"
+    load: [ai-mcp-security]
+  - key: intranet
+    signal: "内网/域/SMB/WinRM"
+    load: [intranet-pentest-advanced]
+    parallel: "内网探测与凭据复用可并行"
+  - key: k8s
+    signal: "K8s 迹象"
+    load: [k8s-container]
+    parallel: "枚举与逃逸路径可并行"
+
+# 数据默认生产者：仅用于“缺数据时提示该找谁”，不参与闭包计算
+data_producers:
+  asset_baseline: recon
+  deep_checklist: vuln-discovery
+  hypothesis: cve-triage
+  permission_ledger: post-exploitation
+  channel: post-exploitation
+  env_map: post-exploitation
+  attack_path: exploitation
+  web_coverage: web-pentest
+  findings: web-pentest
+
 # 分类提示（只用于阅读与生成分组，不重复 triggers 文本）
 groups:
   recon: [recon, osint-recon]
@@ -39,5 +73,6 @@ groups:
 
 output:
   file: skills/pentest-flow/references/routing.generated.md
+  json_file: skills/pentest-flow/references/routing.generated.json
   marker_begin: "<!-- BEGIN GENERATED ROUTING -->"
   marker_end: "<!-- END GENERATED ROUTING -->"
