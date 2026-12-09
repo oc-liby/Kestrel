@@ -364,5 +364,82 @@ class EventStreamTest(unittest.TestCase):
         self.assertTrue(all(event["kind"] == "skill_load" for event in events))
 
 
+class AuditTest(unittest.TestCase):
+    def test_active_warns_testing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ledger.testing.active", out)
+
+    def test_end_fails_testing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 1)
+        self.assertIn("ledger.testing.zero", out)
+
+    def test_skill_order_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            events = [
+                {
+                    "v": 1, "seq": 1, "kind": "row", "row": "#1",
+                    "data": {
+                        "资产": "t", "端口": "80", "服务": "s",
+                        "接口/参数": "/x", "方法": "GET", "类别": "auth_bypass",
+                    },
+                    "status": "testing", "skill": "web-pentest", "note": "待测",
+                },
+                {
+                    "v": 1, "seq": 2, "kind": "status", "row": "#1",
+                    "from": "untested", "to": "testing", "skills": ["web-pentest"],
+                },
+            ]
+            ledger.event_path(work).write_text(
+                "\n".join(json.dumps(event, ensure_ascii=False) for event in events) + "\n",
+                encoding="utf-8",
+            )
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 1)
+        self.assertIn("ledger.skill.order", out)
+
+    def test_evidence_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/src/x.txt")
+            (work / "evidence" / "src" / "x.txt").write_text(
+                "tampered\n", encoding="utf-8")
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 1)
+        self.assertIn("ledger.evidence.hash", out)
+
+    def test_report_created(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            code, out, _ = run(work, "report")
+            report = (work / "evidence" / "ledger-report.md").read_text(encoding="utf-8")
+        self.assertEqual(code, 0, out)
+        self.assertIn("# 账本审计报告", report)
+        self.assertIn("## 时间线", report)
+        self.assertIn("## 审计结果", report)
+
+    def test_orphan_evidence_warned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ledger.evidence.orphan", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

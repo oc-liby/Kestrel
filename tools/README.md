@@ -76,6 +76,16 @@ python3 tools/ledger.py import --work Work/OC-<target>
 账本与技能加载由 `evidence/ledger.jsonl` 重放生成；`render --check` 检测表与事件流不一致。
 `import` 用于把旧产物表初始化为事件流。
 
+```bash
+python3 tools/ledger.py audit --work Work/OC-<target> --stage active
+python3 tools/ledger.py audit --work Work/OC-<target> --stage end --json
+python3 tools/ledger.py report --work Work/OC-<target>
+```
+
+`audit` 检查 testing/untested 清零、技能加载时序、证据存在与哈希、孤儿证据、
+覆盖清单一致性、假设 testing、findings 证据；`report` 生成
+`evidence/ledger-report.md`。退出码：`0` = 无 FAIL，`1` = 有 FAIL。
+
 退出码：`0` = 成功，`1` = 校验拒绝，`2` = 参数/文件错误。
 
 ## ready_frontier.py（薄封装）
