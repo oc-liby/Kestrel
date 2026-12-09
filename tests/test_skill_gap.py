@@ -93,12 +93,26 @@ class ComputeTest(unittest.TestCase):
             work = make_work(tmp)
             result = skill_gap.compute(ROUTING, work, signal="web")
         self.assertEqual(result["missing"], ["vuln-discovery", "web-pentest"])
+        # 只检查闭包内“已加载”技能的数据前置；recon 无 consumes。
+        self.assertEqual(result["data_gaps"], [])
+        self.assertEqual(result["next"], "vuln-discovery")
+        self.assertEqual(result["tokens"], 3200)
+
+    def test_loaded_skill_missing_data_reported(self):
+        plan = PLAN_BASE.replace(
+            "| recon | 10:01 | 目标 | 强制 |\n",
+            "| recon | 10:01 | 目标 | 强制 |\n"
+            "| vuln-discovery | 10:02 | 清单 | 强制 |\n"
+            "| web-pentest | 10:03 | HTTP | 强制 |\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = skill_gap.compute(ROUTING, work, signal="web")
+        self.assertEqual(result["missing"], [])
         self.assertEqual(
             result["data_gaps"],
             [{"data": "deep_checklist", "producer": "vuln-discovery"}],
         )
-        self.assertEqual(result["next"], "vuln-discovery")
-        self.assertEqual(result["tokens"], 3200)
 
     def test_signal_ready_has_no_gap(self):
         plan = PLAN_BASE.replace(
@@ -138,10 +152,15 @@ class ComputeTest(unittest.TestCase):
         self.assertEqual(result["closure"], ["web-pentest"])
 
     def test_shell_reports_findings_gap(self):
+        plan = PLAN_BASE.replace(
+            "| recon | 10:01 | 目标 | 强制 |\n",
+            "| recon | 10:01 | 目标 | 强制 |\n"
+            "| post-exploitation | 10:05 | shell | 强制 |\n",
+        )
         with tempfile.TemporaryDirectory() as tmp:
-            work = make_work(tmp)
+            work = make_work(tmp, plan=plan)
             result = skill_gap.compute(ROUTING, work, signal="shell")
-        self.assertEqual(result["missing"], ["post-exploitation"])
+        self.assertEqual(result["missing"], [])
         self.assertEqual(
             result["data_gaps"],
             [{"data": "findings", "producer": "—"}],

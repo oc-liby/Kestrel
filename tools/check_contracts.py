@@ -15,23 +15,14 @@ try:
 except ImportError:
     sys.exit("需要 PyYAML：pip install pyyaml（仅开发/CI 依赖）")
 
+from _artifact_ids import ARTIFACT_IDS  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
 PHASE_ENUM = {"flow", "recon", "vuln-discovery", "exploitation",
               "post-exploitation", "reporting", "cross-cutting"}
 LAYER_ENUM = {"constitution", "flow", "skill", "knowledge"}
 RISK_ENUM = {"none", "low", "medium", "high"}
-ARTIFACT_IDS = {
-    "asset_baseline",
-    "deep_checklist",
-    "hypothesis",
-    "permission_ledger",
-    "channel",
-    "env_map",
-    "attack_path",
-    "web_coverage",
-    "findings",
-}
 
 
 def parse_frontmatter(path):
@@ -162,9 +153,44 @@ def check_data_graph(metas, lenient=False):
     return issues, warnings
 
 
+def _requires_closure(names, metas, entry):
+    """沿 requires 求闭包（依赖序，排除 entry）。
+
+    存在性与环由 check_graph 负责；这里只用于闭包非空与 minimal_set 校验。
+    """
+    result, seen = [], set()
+
+    def visit(name):
+        if name in seen or name not in metas:
+            return
+        seen.add(name)
+        for req in metas[name].get("requires") or []:
+            visit(req)
+        result.append(name)
+
+    for name in names:
+        visit(name)
+    return [name for name in result if name != entry]
+
+
+def check_data_producers(routing, metas, issues):
+    """校验 data_producers：键在词表内、值指向存在的技能。"""
+    for key, value in (routing.get("data_producers") or {}).items():
+        if key not in ARTIFACT_IDS:
+            issues.append("data_producers 键非法: %s" % key)
+        if value not in metas:
+            issues.append("data_producers[%s] 技能不存在: %s" % (key, value))
+
+
 def check_closure_seeds(routing, metas, issues):
-    """校验 routing.yaml 的 closure_seeds：key 唯一、技能存在、load 非空。"""
+    """校验 closure_seeds（key 唯一、技能存在、闭包非空）
+    与 minimal_set（加载集合必须落在对应信号的闭包内）。"""
+    entry = next(
+        (n for n, v in metas.items()
+         if (v.get("meta") or {}).get("entry") is True), None
+    )
     seen = set()
+    seeds_by_signal = {}
     for item in routing.get("closure_seeds") or []:
         key = item.get("key")
         if not key:
@@ -179,6 +205,25 @@ def check_closure_seeds(routing, metas, issues):
         for name in load:
             if name not in metas:
                 issues.append("closure_seeds[%s] 技能不存在: %s" % (key, name))
+        names = _requires_closure(load, metas, entry)
+        if not names:
+            issues.append("closure_seeds[%s] 闭包为空" % key)
+        if item.get("signal"):
+            allowed = set(names)
+            if entry:
+                allowed.add(entry)
+            seeds_by_signal[item["signal"]] = allowed
+
+    for item in routing.get("minimal_set") or []:
+        allowed = seeds_by_signal.get(item.get("signal"))
+        if allowed is None:
+            continue
+        extra = set(item.get("load") or []) - allowed
+        if extra:
+            issues.append(
+                "minimal_set[%s] 不在闭包内: %s"
+                % (item.get("signal"), ", ".join(sorted(extra)))
+            )
 
 
 def scan_cross_refs(metas, entry):
@@ -232,6 +277,7 @@ def main():
     if routing_path.exists():
         routing = yaml.safe_load(routing_path.read_text(encoding="utf-8")) or {}
         check_closure_seeds(routing, metas, issues)
+        check_data_producers(routing, metas, issues)
     refs = scan_cross_refs(metas, entry)
 
     if refs:

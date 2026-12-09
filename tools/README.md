@@ -134,7 +134,7 @@ python tools/gen_graph.py --dry-run
 
 ## check_contracts.py
 
-校验 26 个技能 frontmatter 的必填字段、`entry` 唯一、`requires` 无环且指向存在、`consumes`/`produces` 词表与断链；跨技能直接引用按 `requires` 声明放行，其余在 `--strict-refs` 下 FAIL（CI 已启用）。分批落地时 `--lenient-graph` 可把断链降级为 WARN，CI 不使用。
+校验 26 个技能 frontmatter 的必填字段、`entry` 唯一、`requires` 无环且指向存在、`consumes`/`produces` 词表与断链、`closure_seeds` 闭包非空、`minimal_set` 落在闭包内、`data_producers` 键值合法；跨技能直接引用按 `requires` 声明放行，其余在 `--strict-refs` 下 FAIL（CI 已启用）。分批落地时 `--lenient-graph` 可把断链降级为 WARN，CI 不使用。
 
 ```bash
 python tools/check_contracts.py

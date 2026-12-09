@@ -108,6 +108,22 @@ class GenRouterTest(unittest.TestCase):
             ["asset_baseline", "deep_checklist"],
         )
 
+    def test_minimal_set_outside_closure_raises(self):
+        routing = {
+            "entry": "pentest-flow",
+            "closure_seeds": [
+                {"key": "web", "signal": "S", "load": ["recon"]},
+            ],
+            "minimal_set": [{"signal": "S", "load": ["other"]}],
+        }
+        skills = {
+            "pentest-flow": {"metadata": {"requires": []}},
+            "recon": {"metadata": {"requires": ["pentest-flow"]}},
+            "other": {"metadata": {"requires": ["pentest-flow"]}},
+        }
+        with self.assertRaises(SystemExit):
+            gen_router.validate_minimal_set(routing, skills)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

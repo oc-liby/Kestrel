@@ -17,25 +17,14 @@ try:
 except ImportError:
     sys.exit("需要 PyYAML：pip install pyyaml（仅开发/CI 依赖）")
 
+from _artifact_ids import ARTIFACT_IDS  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
 ROUTING_YAML = ROOT / "meta" / "routing.yaml"
 
 BEGIN = "<!-- BEGIN GENERATED PREAMBLE -->"
 END = "<!-- END GENERATED PREAMBLE -->"
-
-# consumes/produces 的词表，与 meta/artifact-contract.yaml 的表/产物对齐
-ARTIFACT_IDS = {
-    "asset_baseline",
-    "deep_checklist",
-    "hypothesis",
-    "permission_ledger",
-    "channel",
-    "env_map",
-    "attack_path",
-    "web_coverage",
-    "findings",
-}
 
 
 def read_frontmatter(path):
@@ -141,7 +130,7 @@ def gen_closure_md(skills, routing, costs, entry=None):
         lines.append("| %s | %s | %s | %s | %.1fk |" % (
             item["signal"],
             load_text,
-            " → ".join(consumes) if consumes else "—",
+            "、".join(consumes) if consumes else "—",
             item.get("parallel", "—"),
             tokens / 1000.0,
         ))
@@ -181,13 +170,30 @@ def gen_router_json(skills, routing, costs, entry):
 
 
 def validate_minimal_set(routing, skills):
-    """校验 minimal_set 结构与技能名，避免生成幽灵技能。"""
+    """校验 minimal_set 结构与技能名，并确保加载集合落在对应闭包内。"""
+    entry = routing.get("entry")
+    seeds = {
+        item.get("signal"): item
+        for item in routing.get("closure_seeds") or []
+        if item.get("signal")
+    }
     for item in routing.get("minimal_set") or []:
         if not item.get("signal") or not item.get("load"):
             raise SystemExit("minimal_set 条目缺 signal/load")
         for name in item["load"]:
             if name not in skills:
                 raise SystemExit("minimal_set 技能不存在: %s" % name)
+        seed = seeds.get(item["signal"])
+        if seed:
+            allowed = set(closure(seed.get("load") or [], skills, entry))
+            if entry:
+                allowed.add(entry)
+            extra = set(item["load"]) - allowed
+            if extra:
+                raise SystemExit(
+                    "minimal_set[%s] 不在闭包内: %s"
+                    % (item["signal"], ", ".join(sorted(extra)))
+                )
 
 
 def gen_routing_md(skills, routing, costs=None):
@@ -342,7 +348,7 @@ def main():
             for p in changes:
                 print("-", p.relative_to(ROOT))
             return 1
-        print("PASS: routing.generated.md 与 preambles 均为最新")
+        print("PASS: routing.generated.md / routing.generated.json 与 preambles 均为最新")
         return 0
 
     if args.dry_run:

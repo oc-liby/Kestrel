@@ -140,6 +140,67 @@ class DataGraphTest(unittest.TestCase):
         )
         self.assertTrue([i for i in issues if "重复" in i], issues)
 
+    def test_data_producers_unknown_artifact(self):
+        issues = []
+        cc.check_data_producers(
+            {"data_producers": {"nope": "recon"}},
+            {"recon": {"meta": {}, "requires": []}},
+            issues,
+        )
+        self.assertTrue([i for i in issues if "键非法" in i], issues)
+
+    def test_data_producers_unknown_skill(self):
+        issues = []
+        cc.check_data_producers(
+            {"data_producers": {"asset_baseline": "ghost"}},
+            {"recon": {"meta": {}, "requires": []}},
+            issues,
+        )
+        self.assertTrue([i for i in issues if "技能不存在" in i], issues)
+
+    def test_closure_empty_reported(self):
+        issues = []
+        cc.check_closure_seeds(
+            {"closure_seeds": [
+                {"key": "x", "signal": "S", "load": ["pentest-flow"]},
+            ]},
+            {"pentest-flow": {"meta": {"entry": True}, "requires": []}},
+            issues,
+        )
+        self.assertTrue([i for i in issues if "闭包为空" in i], issues)
+
+    def test_minimal_set_outside_closure_reported(self):
+        metas = {
+            "pentest-flow": {"meta": {"entry": True}, "requires": []},
+            "recon": {"meta": {"entry": False}, "requires": ["pentest-flow"]},
+            "other": {"meta": {"entry": False}, "requires": ["pentest-flow"]},
+        }
+        issues = []
+        cc.check_closure_seeds(
+            {
+                "closure_seeds": [
+                    {"key": "web", "signal": "S", "load": ["recon"]},
+                ],
+                "minimal_set": [{"signal": "S", "load": ["other"]}],
+            },
+            metas,
+            issues,
+        )
+        self.assertTrue([i for i in issues if "不在闭包内" in i], issues)
+
+
+class GraphCycleTest(unittest.TestCase):
+    def test_requires_cycle_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_skill(root, "pentest-flow", entry=True, requires="[]")
+            make_skill(root, "a", requires="[pentest-flow, b]")
+            make_skill(root, "b", requires="[pentest-flow, a]")
+            with mock.patch.object(cc, "SKILLS", root / "skills"):
+                metas, issues = cc.collect()
+                cc.check_graph(metas, issues)
+        self.assertTrue([i for i in issues if "环" in i], issues)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
