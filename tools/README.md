@@ -105,6 +105,18 @@ python tools/gen_router.py --check    # CI：不一致则退出 1
 python tools/gen_router.py --dry-run  # 列出将变更的文件
 ```
 
+## gen_graph.py
+
+从 `meta/execution-graph.yaml` 生成 `skills/pentest-flow/references/execution-graph.generated.md`
+与 `.json`（运行时 `ready_frontier.py` 零依赖读取）。校验动作 id 唯一、`requires` 引用存在、
+`expand`/`rate`/`approval` 枚举合法、动作依赖无环。
+
+```bash
+python tools/gen_graph.py
+python tools/gen_graph.py --check
+python tools/gen_graph.py --dry-run
+```
+
 ## check_contracts.py
 
 校验 26 个技能 frontmatter 的必填字段、`entry` 唯一、`requires` 无环且指向存在、`consumes`/`produces` 词表与断链；跨技能直接引用按 `requires` 声明放行，其余在 `--strict-refs` 下 FAIL（CI 已启用）。分批落地时 `--lenient-graph` 可把断链降级为 WARN，CI 不使用。

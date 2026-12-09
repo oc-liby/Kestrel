@@ -1,0 +1,139 @@
+schema_version: 1
+
+output:
+  file: skills/pentest-flow/references/execution-graph.generated.md
+  json_file: skills/pentest-flow/references/execution-graph.generated.json
+
+# 条件：由状态文件派生，脚本计算；manual 条件保持人工（授权冻结，不自动裁决）
+conditions:
+  ports_found:              {source: plan, table: asset_baseline, test: table_exists}
+  service_identified:       {source: plan, table: asset_baseline, test: service_filled}
+  version_known:            {source: plan, table: asset_baseline, test: version_filled}
+  asset_baseline_started:   {source: plan, table: asset_baseline, test: table_exists}
+  asset_baseline_complete:  {source: plan, table: asset_baseline, test: covers_open_ports}
+  http_confirmed:           {source: plan, table: asset_baseline, test: any_http_port}
+  tls_confirmed:            {source: plan, table: asset_baseline, test: any_tls_port}
+  endpoint_found:           {source: plan, table: attack_ledger, test: any_row}
+  deep_checklist:           {source: plan, table: deep_checklist, test: table_exists}
+  hypothesis_created:       {source: plan, table: hypothesis, test: any_row}
+  hypothesis_confirmed:     {source: plan, table: hypothesis, test: any_confirmed}
+  shell_obtained:           {source: plan, table: attack_ledger, test: any_confirmed_exec}
+  channel_established:      {source: plan, table: channel, test: any_row}
+  permission_ledger:        {source: plan, table: permission_ledger, test: any_confirmed}
+  env_map_updated:          {source: env_map, table: nodes, test: any_row}
+  approval_granted:         {source: approvals, test: manual}
+  user_confirmed_end:       {source: plan, test: manual}
+
+# 动作：requires 为条件/事件名；expand 为实例展开粒度；
+# approval 只表示仍需原授权流程，脚本不裁决、不阻塞、不提示放行。
+actions:
+  - id: port_scan
+    label: 全端口扫描
+    requires: []
+    emits: [ports_found]
+    done_when: asset_baseline_complete
+    expand: global
+    parallel_group: none
+    priority: 0
+
+  - id: service_fingerprint
+    label: 服务/版本识别
+    requires: [ports_found]
+    emits: [service_identified, version_known]
+    expand: per_port
+    parallel_group: per_port
+    rate: max_rate_share
+    priority: 0
+
+  - id: http_probe
+    label: Web 指纹/标题/证书
+    requires: [service_identified]
+    emits: [http_confirmed, tls_confirmed]
+    expand: per_port
+    parallel_group: per_endpoint
+    priority: 1
+
+  - id: dir_bruteforce
+    label: 目录爆破
+    requires: [http_confirmed]
+    emits: [endpoint_found]
+    expand: per_endpoint
+    parallel_group: per_endpoint
+    rate: scan_rate_share
+    priority: 2
+
+  - id: api_enum
+    label: 接口/参数枚举
+    requires: [endpoint_found, deep_checklist]
+    emits: [endpoint_found]
+    expand: per_endpoint
+    parallel_group: per_endpoint
+    priority: 2
+
+  - id: cve_match
+    label: CVE 匹配
+    requires: [version_known, asset_baseline_complete]
+    emits: [hypothesis_created]
+    expand: per_port
+    parallel_group: global
+    priority: 3
+
+  - id: hypothesis_verify
+    label: 假设验证（无副作用）
+    requires: [hypothesis_created, asset_baseline_complete]
+    emits: [hypothesis_confirmed, hypothesis_negative]
+    expand: per_endpoint
+    parallel_group: per_endpoint
+    priority: 3
+
+  - id: payload_prepare
+    label: 利用链/payload 准备
+    requires: [hypothesis_created]
+    emits: []
+    expand: per_endpoint
+    parallel_group: global
+    priority: 3
+
+  - id: exploit_deliver
+    label: 利用投递
+    requires: [hypothesis_confirmed, asset_baseline_complete]
+    emits: [shell_obtained, exploit_failed]
+    expand: per_endpoint
+    parallel_group: none
+    priority: 1
+    approval: constitution
+
+  - id: channel_decision
+    label: 通道判定
+    requires: [shell_obtained]
+    emits: [channel_established]
+    done_when: channel_established
+    expand: global
+    parallel_group: with_env_map
+    priority: 1
+
+  - id: env_map_redraw
+    label: 重画环境地图
+    requires: [shell_obtained]
+    emits: [env_map_updated]
+    done_when: env_map_updated
+    expand: global
+    parallel_group: with_env_map
+    priority: 1
+
+  - id: lateral_move
+    label: 横向移动
+    requires: [permission_ledger, env_map_updated, channel_established]
+    emits: [new_host_access, permission_added]
+    expand: per_target
+    parallel_group: per_target
+    priority: 2
+    approval: constitution
+
+  - id: cleanup
+    label: 清理
+    requires: [user_confirmed_end]
+    emits: []
+    expand: global
+    parallel_group: none
+    priority: 9

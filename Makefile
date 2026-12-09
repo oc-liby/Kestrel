@@ -28,6 +28,7 @@ lint:
 
 check:
 	$(PYTHON) tools/gen_router.py --check
+	$(PYTHON) tools/gen_graph.py --check
 	$(PYTHON) tools/gen_artifacts.py --check
 	$(PYTHON) tools/check_contracts.py --strict-refs
 	$(PYTHON) tools/check_links.py
