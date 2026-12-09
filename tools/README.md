@@ -52,6 +52,27 @@ python3 tools/skill_gap.py --signal web --work Work/OC-<target> --json
 
 退出码：`0` = 无缺口，`1` = 有缺口，`2` = 参数/文件错误。
 
+## ledger.py（薄封装）
+
+运行时实现在 `skills/pentest-flow/scripts/ledger.py`。账本工作台：行级技能门禁、
+WIP/暂停控制、焦点与下一步。PR1 阶段账本表是真相源；事件流与审计在后续 PR 接入。
+
+```bash
+python3 tools/ledger.py add --work Work/OC-<target> --asset ... --port ... \
+  --endpoint ... --category auth_bypass
+python3 tools/ledger.py start --work Work/OC-<target> --row '#1'
+python3 tools/ledger.py pause --work Work/OC-<target> --row '#1' \
+  --reason "..." --resume "..."
+python3 tools/ledger.py result --work Work/OC-<target> --row '#1' \
+  --status negative --evidence evidence/src/x.txt --note "..."
+python3 tools/ledger.py skill --work Work/OC-<target> \
+  --name web-pentest --signal "HTTP 响应"
+python3 tools/ledger.py focus --work Work/OC-<target> --write
+python3 tools/ledger.py next --work Work/OC-<target>
+```
+
+退出码：`0` = 成功，`1` = 校验拒绝，`2` = 参数/文件错误。
+
 ## ready_frontier.py（薄封装）
 
 运行时实现在 `skills/pentest-flow/scripts/ready_frontier.py`。读取

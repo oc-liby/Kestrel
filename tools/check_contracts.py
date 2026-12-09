@@ -226,6 +226,25 @@ def check_closure_seeds(routing, metas, issues):
             )
 
 
+def load_ledger_categories():
+    """从契约源读取账本类别枚举。"""
+    path = ROOT / "meta" / "artifact-contract.yaml"
+    if not path.exists():
+        return set()
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return set(data.get("ledger_categories") or [])
+
+
+def check_category_skills(routing, metas, issues):
+    """校验 category_skills：类别在枚举内、技能存在。"""
+    categories = load_ledger_categories()
+    for category, skill in (routing.get("category_skills") or {}).items():
+        if categories and category not in categories:
+            issues.append("category_skills 类别未定义: %s" % category)
+        if skill is not None and skill not in metas:
+            issues.append("category_skills[%s] 技能不存在: %s" % (category, skill))
+
+
 def scan_cross_refs(metas, entry):
     """非 entry 技能直接引用其他能力包 references/ 的数量与样例。
 
@@ -277,6 +296,7 @@ def main():
     if routing_path.exists():
         routing = yaml.safe_load(routing_path.read_text(encoding="utf-8")) or {}
         check_closure_seeds(routing, metas, issues)
+        check_category_skills(routing, metas, issues)
         check_data_producers(routing, metas, issues)
     refs = scan_cross_refs(metas, entry)
 

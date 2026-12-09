@@ -32,7 +32,7 @@ class NewEngagementTest(unittest.TestCase):
                 "https://example.com:8443/a/b", Path(tmp)
             )
             self.assertEqual(work, Path(tmp) / "Work" / "OC-example.com")
-            for name in ("roe.yaml", "plan.md", "findings.md"):
+            for name in ("roe.yaml", "plan.md", "findings.md", "workbench.md"):
                 self.assertTrue((work / name).is_file(), name)
             for name in ("scripts", "src", "tokens"):
                 self.assertTrue((work / "evidence" / name).is_dir(), name)

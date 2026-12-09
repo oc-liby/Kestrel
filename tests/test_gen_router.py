@@ -92,7 +92,25 @@ class GenRouterTest(unittest.TestCase):
                 {"x": {"metadata": {"consumes": ["nope"]}}}
             )
 
-    def test_router_json_idempotent(self):
+    def test_router_json_includes_category_skills(self):
+        routing = yaml.safe_load(
+            gen_router.ROUTING_YAML.read_text(encoding="utf-8")
+        )
+        skills = gen_router.load_skills()
+        costs = gen_router.skill_costs()
+        data = json.loads(
+            gen_router.gen_router_json(skills, routing, costs, "pentest-flow")
+        )
+        self.assertEqual(
+            data["category_skills"]["auth_bypass"], "web-pentest"
+        )
+        self.assertIsNone(data["category_skills"]["other"])
+
+    def test_category_skills_rejects_unknown_skill(self):
+        with self.assertRaises(SystemExit):
+            gen_router.validate_category_skills(
+                {"category_skills": {"auth_bypass": "no-such-skill"}}, {}
+            )
         routing = yaml.safe_load(
             gen_router.ROUTING_YAML.read_text(encoding="utf-8")
         )

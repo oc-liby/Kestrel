@@ -10,6 +10,7 @@ omit =
     tools/query_cve.py
     tools/skill_gap.py
     tools/ready_frontier.py
+    tools/ledger.py
     # 无单元测试、仅在 CI 中直接执行的校验/构建脚本
     tools/build_index.py
     tools/check_data.py

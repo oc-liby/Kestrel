@@ -58,6 +58,38 @@ data_producers:
   web_coverage: web-pentest
   findings: web-pentest
 
+# 账本类别 → 执行该测试所需技能；null 表示无强制技能
+category_skills:
+  sqli: web-pentest
+  xss: web-pentest
+  csrf: web-pentest
+  idor: web-pentest
+  auth_bypass: web-pentest
+  authz: web-pentest
+  file_upload: web-pentest
+  path_traversal: web-pentest
+  ssrf: web-pentest
+  xxe: web-pentest
+  ssti: web-pentest
+  deserialization: exploitation
+  request_smuggling: web-security-advanced
+  race_condition: web-security-advanced
+  info_disclosure: web-pentest
+  business_logic: web-pentest
+  default_credential: web-pentest
+  cve: cve-triage
+  rce: exploitation
+  webshell: exploitation
+  injection: web-pentest
+  file_parse: web-pentest
+  config: web-pentest
+  recon: recon
+  ai: ai-mcp-security
+  k8s: k8s-container
+  intranet: intranet-pentest-advanced
+  cloud: intranet-pentest-advanced
+  other: null
+
 # 分类提示（只用于阅读与生成分组，不重复 triggers 文本）
 groups:
   recon: [recon, osint-recon]

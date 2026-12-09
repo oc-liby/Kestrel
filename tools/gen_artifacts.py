@@ -73,7 +73,12 @@ def render_schema(contract):
     for name, table in contract["tables"].items():
         add("### `%s` — `%s`" % (name, table["heading"]))
         add("")
-        add("列：%s" % "、".join("`%s`" % c for c in table["columns"]))
+        columns = table["columns"] + table.get("optional_columns", [])
+        add("列：%s" % "、".join("`%s`" % c for c in columns))
+        if table.get("optional_columns"):
+            add("")
+            add("可选列：%s（旧产物缺失不算错）"
+                % "、".join("`%s`" % c for c in table["optional_columns"]))
         if table.get("statuses"):
             add("")
             add("状态：%s" % " / ".join("`%s`" % s for s in table["statuses"]))
@@ -139,7 +144,8 @@ def render_plan_template(contract):
 
     def section(heading, table_name, rows=None):
         lines.extend([heading, ""])
-        columns = tables[table_name]["columns"]
+        cfg = tables[table_name]
+        columns = cfg["columns"] + cfg.get("optional_columns", [])
         lines.extend(_table_block(columns, rows or []))
         lines.append("")
 

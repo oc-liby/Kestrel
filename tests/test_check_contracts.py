@@ -202,5 +202,30 @@ class GraphCycleTest(unittest.TestCase):
         self.assertTrue([i for i in issues if "环" in i], issues)
 
 
+class CategorySkillsTest(unittest.TestCase):
+    def test_unknown_category_fails(self):
+        issues = []
+        cc.check_category_skills(
+            {"category_skills": {"nope": "a"}}, {"a": {}}, issues
+        )
+        self.assertTrue([i for i in issues if "类别未定义" in i], issues)
+
+    def test_unknown_skill_fails(self):
+        issues = []
+        cc.check_category_skills(
+            {"category_skills": {"auth_bypass": "nope"}}, {"a": {}}, issues
+        )
+        self.assertTrue([i for i in issues if "技能不存在" in i], issues)
+
+    def test_valid_mapping_passes(self):
+        issues = []
+        cc.check_category_skills(
+            {"category_skills": {"auth_bypass": "web-pentest", "other": None}},
+            {"web-pentest": {}},
+            issues,
+        )
+        self.assertEqual(issues, [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

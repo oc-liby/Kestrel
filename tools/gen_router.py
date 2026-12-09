@@ -155,6 +155,7 @@ def gen_router_json(skills, routing, costs, entry):
             if item.get("key")
         },
         "data_producers": routing.get("data_producers") or {},
+        "category_skills": routing.get("category_skills") or {},
     }
     for name in sorted(skills):
         meta = skills[name].get("metadata", {})
@@ -167,6 +168,13 @@ def gen_router_json(skills, routing, costs, entry):
             "cost": {"lines": cost[0], "tokens": cost[1]},
         }
     return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+def validate_category_skills(routing, skills):
+    """类别映射的技能必须存在，避免生成幽灵技能。"""
+    for category, skill in (routing.get("category_skills") or {}).items():
+        if skill is not None and skill not in skills:
+            raise SystemExit("category_skills[%s] 技能不存在: %s" % (category, skill))
 
 
 def validate_minimal_set(routing, skills):
@@ -199,6 +207,7 @@ def validate_minimal_set(routing, skills):
 def gen_routing_md(skills, routing, costs=None):
     validate_minimal_set(routing, skills)
     validate_data_fields(skills)
+    validate_category_skills(routing, skills)
     mandatory = routing["mandatory"]
     phase_order = routing["phase_order"]
     entry = routing["entry"]
