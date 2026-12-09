@@ -69,7 +69,12 @@ python3 tools/ledger.py skill --work Work/OC-<target> \
   --name web-pentest --signal "HTTP 响应"
 python3 tools/ledger.py focus --work Work/OC-<target> --write
 python3 tools/ledger.py next --work Work/OC-<target>
+python3 tools/ledger.py render --work Work/OC-<target> --check
+python3 tools/ledger.py import --work Work/OC-<target>
 ```
+
+账本与技能加载由 `evidence/ledger.jsonl` 重放生成；`render --check` 检测表与事件流不一致。
+`import` 用于把旧产物表初始化为事件流。
 
 退出码：`0` = 成功，`1` = 校验拒绝，`2` = 参数/文件错误。
 

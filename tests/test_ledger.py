@@ -301,5 +301,68 @@ class SkillTest(unittest.TestCase):
         self.assertIn("已加载", out)
 
 
+class EventStreamTest(unittest.TestCase):
+    def test_writes_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/src/x.txt")
+            events = ledger.load_events(work)
+        kinds = [event["kind"] for event in events]
+        self.assertIn("row", kinds)
+        self.assertEqual(kinds.count("status"), 2)
+
+    def test_render_check_passes_after_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            code, out, _ = run(work, "render", "--check")
+        self.assertEqual(code, 0, out)
+
+    def test_manual_edit_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            text = (work / "plan.md").read_text(encoding="utf-8")
+            text = text.replace(
+                "| 1 | t | 80 | ERP | /login | POST | auth_bypass | untested |",
+                "| 1 | t | 80 | ERP | /login | POST | auth_bypass | confirmed |",
+            )
+            (work / "plan.md").write_text(text, encoding="utf-8")
+            code, out, _ = run(work, "render", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("不一致", out)
+
+    def test_render_rebuilds_from_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            text = (work / "plan.md").read_text(encoding="utf-8")
+            start = text.index("## 攻击面账本")
+            end = text.index("## 技能加载")
+            text = text[:start] + (
+                "## 攻击面账本\n\n"
+                "| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |\n"
+                "|---|---|---|---|---|---|---|---|---|---|\n\n"
+            ) + text[end:]
+            (work / "plan.md").write_text(text, encoding="utf-8")
+            code, _, _ = run(work, "render")
+            _header, rows = ledger_rows(work)
+        self.assertEqual(code, 0)
+        self.assertEqual(rows[0]["#"], "1")
+        self.assertEqual(rows[0]["接口/参数"], "/login")
+
+    def test_import_creates_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, out, _ = run(work, "import")
+            events = ledger.load_events(work)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(events)
+        self.assertTrue(all(event["kind"] == "skill_load" for event in events))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

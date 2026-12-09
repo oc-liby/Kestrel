@@ -36,6 +36,7 @@ class NewEngagementTest(unittest.TestCase):
                 self.assertTrue((work / name).is_file(), name)
             for name in ("scripts", "src", "tokens"):
                 self.assertTrue((work / "evidence" / name).is_dir(), name)
+            self.assertTrue((work / "evidence" / "ledger.jsonl").is_file())
             text = (work / "plan.md").read_text(encoding="utf-8")
             for placeholder in ("{{TARGET}}", "{{DATE}}", "{{TIME}}"):
                 self.assertNotIn(placeholder, text)
