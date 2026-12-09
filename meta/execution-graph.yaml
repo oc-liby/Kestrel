@@ -50,6 +50,7 @@ actions:
     requires: [service_identified]
     emits: [http_confirmed, tls_confirmed]
     expand: per_port
+    service_filter: http
     parallel_group: per_endpoint
     priority: 1
 
@@ -58,6 +59,7 @@ actions:
     requires: [http_confirmed]
     emits: [endpoint_found]
     expand: per_port
+    service_filter: http
     parallel_group: per_port
     rate: scan_rate_share
     priority: 2

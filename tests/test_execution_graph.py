@@ -85,6 +85,18 @@ class ValidateTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             gen_graph.validate(data)
 
+    def test_bad_service_filter_fails(self):
+        data = base_graph()
+        data["actions"][1]["service_filter"] = "ftp"
+        with self.assertRaises(SystemExit):
+            gen_graph.validate(data)
+
+    def test_unknown_condition_table_fails(self):
+        data = base_graph()
+        data["conditions"]["c"]["table"] = "nope"
+        with self.assertRaises(SystemExit):
+            gen_graph.validate(data)
+
 
 class GenerateTest(unittest.TestCase):
     def test_generation_idempotent(self):
@@ -96,6 +108,12 @@ class GenerateTest(unittest.TestCase):
         payload = json.loads(gen_graph.gen_json(base_graph()))
         self.assertEqual(payload["events"], {"e": ["a"]})
         self.assertEqual(payload["actions"][1]["requires"], ["e"])
+
+    def test_json_includes_service_filter(self):
+        data = base_graph()
+        data["actions"][1]["service_filter"] = "http"
+        payload = json.loads(gen_graph.gen_json(data))
+        self.assertEqual(payload["actions"][1]["service_filter"], "http")
 
     def test_md_lists_actions(self):
         text = gen_graph.gen_md(base_graph())

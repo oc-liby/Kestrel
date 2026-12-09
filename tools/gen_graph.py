@@ -24,6 +24,17 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GRAPH_YAML = ROOT / "meta" / "execution-graph.yaml"
 
 EXPAND_ENUM = {"global", "per_port", "per_endpoint", "per_target"}
+SERVICE_FILTER_ENUM = {"http"}
+TABLE_IDS = {
+    "asset_baseline",
+    "attack_ledger",
+    "deep_checklist",
+    "hypothesis",
+    "channel",
+    "permission_ledger",
+    "nodes",
+    "edges",
+}
 TEST_ENUM = {
     "table_exists",
     "service_filled",
@@ -89,6 +100,8 @@ def validate(data):
             errors.append("条件 %s test 非法: %r" % (name, cond.get("test")))
         if cond.get("source") not in SOURCE_ENUM:
             errors.append("条件 %s source 非法: %r" % (name, cond.get("source")))
+        if cond.get("table") and cond["table"] not in TABLE_IDS:
+            errors.append("条件 %s table 非法: %r" % (name, cond.get("table")))
 
     actions = data.get("actions") or []
     if not actions:
@@ -108,6 +121,10 @@ def validate(data):
             errors.append("%s 缺 label" % aid)
         if action.get("expand", "global") not in EXPAND_ENUM:
             errors.append("%s expand 非法: %s" % (aid, action.get("expand")))
+        if (action.get("service_filter")
+                and action["service_filter"] not in SERVICE_FILTER_ENUM):
+            errors.append("%s service_filter 非法: %s"
+                          % (aid, action["service_filter"]))
         if not action.get("parallel_group"):
             errors.append("%s 缺 parallel_group" % aid)
         if not isinstance(action.get("priority"), int):
@@ -170,10 +187,13 @@ def gen_md(data):
         }.get(action.get("rate"), "—")
         approval = "宪法 §5" if action.get("approval") == "constitution" else "—"
         done_when = ("`%s`" % action["done_when"]) if action.get("done_when") else "—"
+        expand = action.get("expand", "global")
+        if action.get("service_filter"):
+            expand += " / %s" % action["service_filter"]
         lines.append("| `%s` | %s | %s | %s | %s | %s | %s |" % (
             action["id"],
             requires,
-            action.get("expand", "global"),
+            expand,
             action.get("parallel_group", ""),
             rate,
             approval,
@@ -203,6 +223,7 @@ def gen_json(data):
                 "emits": action.get("emits") or [],
                 "done_when": action.get("done_when"),
                 "expand": action.get("expand", "global"),
+                "service_filter": action.get("service_filter"),
                 "parallel_group": action.get("parallel_group"),
                 "priority": action.get("priority", 99),
                 "rate": action.get("rate"),

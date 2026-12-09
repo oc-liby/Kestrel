@@ -210,6 +210,113 @@ class ComputeTest(unittest.TestCase):
         self.assertTrue(exploit)
         self.assertEqual(exploit[0]["approval"], "constitution")
 
+    def test_covers_open_ports_requires_ledger_superset(self):
+        plan = """# P
+
+## 资产基线
+
+| 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
+|---|---|---|---|---|
+| 80 | http | nginx | t | e |
+| 22 | ssh | openssh | - | e |
+
+## 攻击面账本
+
+| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | t | 80 | http | / | GET | info | untested | - | x |
+"""
+        self.assertFalse(ready_frontier.covers_open_ports(plan))
+        full = plan + "| 2 | t | 22 | ssh | - | - | info | untested | - | y |\n"
+        self.assertTrue(ready_frontier.covers_open_ports(full))
+
+    def test_confirmed_exec_accepts_command_injection(self):
+        plan = """# P
+
+## 攻击面账本
+
+| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | t | 80 | http | /ping | GET | command_injection | confirmed | evidence/x | - |
+"""
+        self.assertTrue(ready_frontier.any_confirmed_exec(plan))
+        self.assertFalse(
+            ready_frontier.any_confirmed_exec(
+                plan.replace("command_injection", "auth_bypass")
+            )
+        )
+
+    def test_completed_instances_disappear(self):
+        plan = PLAN.replace(
+            "| 1 | t | 80 | http | /login | POST | auth_bypass | untested | - | 测认证 |",
+            "| 1 | t | 80 | http | /login | POST | auth_bypass | confirmed | evidence/src/a | - |",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(GRAPH, work)
+        actions = [item["action"] for item in result["ready"]]
+        self.assertNotIn("service_fingerprint", actions)
+        self.assertNotIn("http_probe", actions)
+        self.assertIn("lateral_move", actions)
+
+    def test_per_target_without_untested_edges_not_ready(self):
+        env_map = ENV_MAP.replace(
+            "| E-01 | N-01 → N-02 | network | 同网段 | untested | - |",
+            "| E-01 | N-01 → N-02 | network | 同网段 | confirmed | evidence/src/e1 |",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, env_map=env_map)
+            result = ready_frontier.compute(GRAPH, work)
+        actions = [item["action"] for item in result["ready"]]
+        self.assertNotIn("lateral_move", actions)
+
+    def test_service_filter_limits_http_ports(self):
+        plan = PLAN.replace(
+            "| 2 | t | 22 | ssh | - | - | default_credential | confirmed | evidence/src/22.txt | 无 |",
+            "| 2 | t | 22 | ssh | - | - | default_credential | untested | - | 测口令 |",
+        )
+        graph = {
+            "schema_version": 1,
+            "conditions": {
+                "http_confirmed": {
+                    "source": "plan", "table": "asset_baseline",
+                    "test": "any_http_port",
+                },
+            },
+            "actions": [{
+                "id": "dir_bruteforce", "label": "目录爆破",
+                "requires": ["http_confirmed"], "emits": [],
+                "expand": "per_port", "service_filter": "http",
+                "parallel_group": "per_port", "priority": 2,
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(graph, work)
+        targets = [item["target"] for item in result["ready"]]
+        self.assertEqual(targets, ["80"])
+
+    def test_global_action_completes_by_emits(self):
+        graph = {
+            "schema_version": 1,
+            "conditions": {
+                "e1": {
+                    "source": "plan", "table": "asset_baseline",
+                    "test": "table_exists",
+                },
+            },
+            "actions": [{
+                "id": "prep", "label": "准备", "requires": [],
+                "emits": ["e1"], "expand": "global",
+                "parallel_group": "none", "priority": 0,
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            result = ready_frontier.compute(graph, work)
+        self.assertIn("prep", result["completed"])
+        self.assertEqual(result["ready"], [])
+
     def test_missing_plan_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ready_frontier.FrontierError):
