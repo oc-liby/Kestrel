@@ -34,6 +34,7 @@ check:
 	$(PYTHON) tools/check_links.py
 	$(PYTHON) tools/check_skill_args.py
 	$(PYTHON) tools/reference_index.py --check
+	$(PYTHON) tools/gen_reference_index.py --check
 	$(PYTHON) tools/check_data.py --check
 	$(PYTHON) tools/check_skill_budget.py
 

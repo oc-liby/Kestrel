@@ -170,6 +170,17 @@ python tools/reference_index.py --check    # CI：缺失即失败
 python tools/reference_index.py --dry-run  # 只列出将处理的文件
 ```
 
+## gen_reference_index.py
+
+为每个技能生成 `references/INDEX.md`：一级 `.md` 文件的行数、首个标题与粗估 token，
+以及子目录的 `.md` 文件数。生成物进 CI；不手改。
+
+```bash
+python tools/gen_reference_index.py
+python tools/gen_reference_index.py --check
+python tools/gen_reference_index.py --dry-run
+```
+
 ## build_index.py
 
 从 CVE YAML 生成 `skills/cve-triage/data/aig-vuln/cve-index.json`（含组件/版本/规则）；`--check` 用于 CI。

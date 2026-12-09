@@ -988,6 +988,14 @@ def mutate(work, rule):
         )
     elif detector == "table_nonempty":
         _clear_plan_table(work, "## 技能加载")
+    elif detector == "skill_consumes_present":
+        plan = _read(work, "plan.md")
+        plan = plan.replace(
+            "## 深度清单\n\n| 方向 | 清单项 | 状态 | 证据/说明 |\n"
+            "|---|---|---|---|\n| 认证 | A1 | done | evidence/src/x.txt |\n\n",
+            "",
+        )
+        _write(work, "plan.md", plan)
     elif detector == "skill_mandatory_loaded":
         _replace_plan(work, "| web-pentest | 10:01 | Web 响应 | 强制 |\n", "")
     elif detector == "conditional_section_nonempty":
@@ -1406,6 +1414,61 @@ class JsonOutputTest(unittest.TestCase):
             payload = json.loads(out)
             self.assertEqual(payload["status"], "fail")
             self.assertTrue(payload["fails"])
+
+
+class ConsumesPresentTest(unittest.TestCase):
+    def make_consumes_work(self, tmp, skills, findings=""):
+        work = Path(tmp)
+        plan = build_plan("info", with_channel=False)
+        extra = "".join("| %s | 10:01 | 信号 | 强制 |\n" % name for name in skills)
+        plan = plan.replace(
+            "| pentest-flow | 10:00 | 开始 | 主流程 |\n",
+            "| pentest-flow | 10:00 | 开始 | 主流程 |\n" + extra,
+        )
+        (work / "plan.md").write_text(plan, encoding="utf-8")
+        (work / "findings.md").write_text(findings, encoding="utf-8")
+        (work / "evidence").mkdir(exist_ok=True)
+        return work
+
+    def messages(self, work):
+        ctx = check_artifacts.build_context(str(work), stage="active")
+        return check_artifacts.detect_skill_consumes_present(ctx, {})
+
+    def test_missing_deep_checklist_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_consumes_work(tmp, ["web-pentest"])
+            plan = (work / "plan.md").read_text(encoding="utf-8")
+            plan = plan.replace(
+                "## 深度清单\n| 方向 | 清单项 | 状态 | 证据/说明 |\n"
+                "|---|---|---|---|\n| 基础 | S1 | done | evidence/x.txt |\n\n",
+                "",
+            )
+            (work / "plan.md").write_text(plan, encoding="utf-8")
+            messages = self.messages(work)
+        self.assertTrue(
+            any("web-pentest" in m and "deep_checklist" in m for m in messages),
+            messages,
+        )
+
+    def test_present_data_no_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_consumes_work(tmp, ["web-pentest"])
+            messages = self.messages(work)
+        self.assertEqual(messages, [])
+
+    def test_missing_findings_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_consumes_work(tmp, ["post-exploitation"])
+            messages = self.messages(work)
+        self.assertTrue(any("findings" in m for m in messages), messages)
+
+    def test_findings_clears_gap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_consumes_work(
+                tmp, ["post-exploitation"], findings="## F-001 RCE — confirmed\n"
+            )
+            messages = self.messages(work)
+        self.assertEqual(messages, [])
 
 
 if __name__ == "__main__":

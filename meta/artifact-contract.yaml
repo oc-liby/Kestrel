@@ -205,6 +205,11 @@ rules:
     stages: [active, end]
     severity: {active: warn, end: fail}
     params: {}
+  - id: skills.consumes_present
+    detector: skill_consumes_present
+    stages: [active, end]
+    severity: {active: warn, end: warn}
+    params: {}
   - id: structure.channel_required
     detector: channel_required
     stages: [active, end]
