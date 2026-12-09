@@ -52,6 +52,21 @@ python3 tools/skill_gap.py --signal web --work Work/OC-<target> --json
 
 退出码：`0` = 无缺口，`1` = 有缺口，`2` = 参数/文件错误。
 
+## ready_frontier.py（薄封装）
+
+运行时实现在 `skills/pentest-flow/scripts/ready_frontier.py`。读取
+`execution-graph.generated.json`、`plan.md`、`env-map.md` 与 `roe.yaml`，输出就绪/阻塞/
+已完成动作、实例展开与速率分片。只读，不修改产物。
+
+```bash
+python3 tools/ready_frontier.py --work Work/OC-<target>
+python3 tools/ready_frontier.py --work Work/OC-<target> --json
+python3 tools/ready_frontier.py --work Work/OC-<target> --group per_endpoint
+```
+
+退出码：`0` = 有就绪动作，`1` = 无就绪动作，`2` = 参数/文件错误。
+授权判定不在这里：`approval` 只标注「仍需宪法 §5 流程」。
+
 ## new_engagement.py
 
 生成 `Work/OC-<target>/` 骨架。运行时实现在 `skills/pentest-flow/scripts/new_engagement.py`，随技能安装。
