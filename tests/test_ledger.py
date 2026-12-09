@@ -489,5 +489,43 @@ class FreezeAndChainTest(unittest.TestCase):
         self.assertNotIn("ledger.hash.chain", out)
 
 
+LEGACY_PLAN = """<!-- artifact_contract: 2 -->
+# 旧交战计划
+
+## 攻击面账本
+
+| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | t | 80 | s | /x | GET | auth_bypass | negative | evidence/src/x.txt | 完成 |
+
+## 技能加载
+
+| 技能 | 时间 | 触发信号 | 依据 |
+|---|---|---|---|
+| web-pentest | 10:00 | HTTP | 强制 |
+
+## 深度清单
+
+| 方向 | 清单项 | 状态 | 证据/说明 |
+|---|---|---|---|
+"""
+
+
+class LegacyImportTest(unittest.TestCase):
+    def test_import_legacy_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=LEGACY_PLAN)
+            code, out, _ = run(work, "import")
+            self.assertEqual(code, 0, out)
+            events = ledger.load_events(work)
+            self.assertEqual(events[0]["kind"], "import")
+            self.assertEqual(events[-1]["kind"], "skill_load")
+            code, out, _ = run(work, "render", "--check")
+            self.assertEqual(code, 0, out)
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ledger.hash.chain", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
