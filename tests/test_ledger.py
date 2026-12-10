@@ -5,6 +5,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -718,6 +719,114 @@ class RenderCheckTest(unittest.TestCase):
             code, _, _ = add_auth(work, category="nope")
             self.assertEqual(code, 1)
             self.assertFalse(ledger.event_path(work).exists())
+
+
+class ConcurrencyTest(unittest.TestCase):
+    def add_process(self, work, port):
+        script = SCRIPTS / "ledger.py"
+        return subprocess.Popen(
+            [sys.executable, str(script), "add", "--work", str(work),
+             "--asset", "t", "--port", str(port), "--service", "http",
+             "--endpoint", "/", "--method", "GET",
+             "--category", "auth_bypass"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+    def test_concurrent_add_serializes_ids_and_chain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            procs = [self.add_process(work, port)
+                     for port in ("8081", "8082", "8083", "8084")]
+            codes = [proc.wait(timeout=30) for proc in procs]
+            self.assertEqual(codes, [0, 0, 0, 0])
+            events = ledger.load_events(work)
+            rows = ledger.replay_ledger(events)
+            ids = sorted(row["#"] for row in rows)
+            seqs = [event["seq"] for event in events]
+            code, out, _ = run(work, "audit", "--stage", "active")
+            text = (work / "plan.md").read_text(encoding="utf-8")
+        self.assertEqual(ids, ["1", "2", "3", "4"])
+        self.assertEqual(seqs, list(range(1, len(events) + 1)))
+        self.assertNotIn("ledger.hash.chain", out)
+        self.assertNotIn("ledger.hash.seq", out)
+        for port in ("8081", "8082", "8083", "8084"):
+            self.assertIn(port, text)
+
+    def test_concurrent_start_only_one_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            script = SCRIPTS / "ledger.py"
+            procs = [
+                subprocess.Popen(
+                    [sys.executable, str(script), "start",
+                     "--work", str(work), "--row", "#1"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                for _ in range(2)
+            ]
+            codes = sorted(proc.wait(timeout=30) for proc in procs)
+            events = ledger.load_events(work)
+            started = [
+                event for event in events
+                if event.get("kind") == "status"
+                and event.get("to") == "testing"
+            ]
+        self.assertEqual(codes, [0, 1])
+        self.assertEqual(len(started), 1)
+
+
+class RepairTest(unittest.TestCase):
+    def test_repair_reports_clean_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            code, out, _ = run(work, "repair")
+        self.assertEqual(code, 0)
+        self.assertIn("未发现损坏", out)
+
+    def test_repair_truncates_trailing_half_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            path = ledger.event_path(work)
+            text = path.read_text(encoding="utf-8")
+            path.write_text(text[:-8], encoding="utf-8")
+            code, out, _ = run(work, "repair")
+            self.assertEqual(code, 1)
+            self.assertIn("JSON 解析失败", out)
+            code, out, _ = run(work, "repair", "--fix")
+            self.assertEqual(code, 0, out)
+            self.assertIn("已截断", out)
+            backups = list((work / "evidence").glob("ledger.jsonl.bak-*"))
+            self.assertEqual(len(backups), 1)
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ledger.hash.chain", out)
+
+    def test_repair_refuses_middle_corruption(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            path = ledger.event_path(work)
+            lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            corrupted = lines[0] + "{bad\n" + "".join(lines[1:])
+            path.write_text(corrupted, encoding="utf-8")
+            code, out, _ = run(work, "repair", "--fix")
+            after = path.read_text(encoding="utf-8")
+        self.assertEqual(code, 1)
+        self.assertIn("拒绝自动修复", out)
+        self.assertEqual(after, corrupted)
+
+    def test_lock_file_not_reported_as_orphan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ledger.lock", out)
 
 
 class ContractConsistencyTest(unittest.TestCase):

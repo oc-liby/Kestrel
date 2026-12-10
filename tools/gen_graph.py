@@ -49,6 +49,7 @@ TEST_ENUM = {
 }
 SOURCE_ENUM = {"plan", "env_map", "approvals"}
 RATE_ENUM = {"max_rate_share", "scan_rate_share"}
+RATE_WEIGHT_ENUM = {0.3, 0.5, 1.0}
 
 
 def check_cycles(actions):
@@ -131,6 +132,16 @@ def validate(data):
             errors.append("%s priority 必须是整数" % aid)
         if action.get("rate") and action["rate"] not in RATE_ENUM:
             errors.append("%s rate 非法: %s" % (aid, action["rate"]))
+        if "rate_weight" in action:
+            weight = action["rate_weight"]
+            if (not isinstance(weight, (int, float))
+                    or isinstance(weight, bool)
+                    or float(weight) not in RATE_WEIGHT_ENUM):
+                errors.append(
+                    "%s rate_weight 只允许 0.3 / 0.5 / 1.0: %r"
+                    % (aid, weight))
+            if not action.get("rate"):
+                errors.append("%s 声明 rate_weight 但缺 rate" % aid)
         if action.get("approval") and action["approval"] != "constitution":
             errors.append("%s approval 只允许 constitution" % aid)
         done_when = action.get("done_when")
@@ -174,8 +185,8 @@ def gen_md(data):
         "",
         "## 动作图",
         "",
-        "| 动作 | 前置 | 展开 | 可并行组 | 预算 | 授权 | 完成条件 |",
-        "|---|---|---|---|---|---|---|",
+        "| 动作 | 前置 | 展开 | 可并行组 | 预算 | 权重 | 授权 | 完成条件 |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for action in sorted(
         data["actions"], key=lambda item: (item.get("priority", 99), item["id"])
@@ -185,17 +196,19 @@ def gen_md(data):
             "max_rate_share": "max_rate 分片",
             "scan_rate_share": "scan_rate 分片",
         }.get(action.get("rate"), "—")
+        weight = action.get("rate_weight", "—")
         approval = "宪法 §5" if action.get("approval") == "constitution" else "—"
         done_when = ("`%s`" % action["done_when"]) if action.get("done_when") else "—"
         expand = action.get("expand", "global")
         if action.get("service_filter"):
             expand += " / %s" % action["service_filter"]
-        lines.append("| `%s` | %s | %s | %s | %s | %s | %s |" % (
+        lines.append("| `%s` | %s | %s | %s | %s | %s | %s | %s |" % (
             action["id"],
             requires,
             expand,
             action.get("parallel_group", ""),
             rate,
+            weight,
             approval,
             done_when,
         ))
@@ -227,6 +240,7 @@ def gen_json(data):
                 "parallel_group": action.get("parallel_group"),
                 "priority": action.get("priority", 99),
                 "rate": action.get("rate"),
+                "rate_weight": action.get("rate_weight", 1.0),
                 "approval": action.get("approval"),
             }
             for action in data["actions"]

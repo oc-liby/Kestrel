@@ -446,6 +446,99 @@ class ComputeTest(unittest.TestCase):
         targets = [item["target"] for item in result["ready"]]
         self.assertEqual(targets, ["80"])
 
+    def test_rate_weights_split_budget(self):
+        graph = {
+            "schema_version": 1,
+            "conditions": {
+                "ports_found": {
+                    "source": "plan", "table": "asset_baseline",
+                    "test": "table_exists",
+                },
+            },
+            "actions": [
+                {
+                    "id": "a", "label": "A", "requires": ["ports_found"],
+                    "emits": [], "expand": "global", "parallel_group": "none",
+                    "rate": "scan_rate_share", "rate_weight": 1.0, "priority": 1,
+                },
+                {
+                    "id": "b", "label": "B", "requires": ["ports_found"],
+                    "emits": [], "expand": "global", "parallel_group": "none",
+                    "rate": "scan_rate_share", "rate_weight": 0.3, "priority": 2,
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            result = ready_frontier.compute(graph, work)
+        plan = result["rate_plan"]["scan_rate"]
+        self.assertEqual(
+            [share["limit"] for share in plan["shares"]], [3800, 1100])
+
+    def test_sensitive_target_downsamples_active_tasks(self):
+        plan = PLAN.replace(
+            "| 80 | http | nginx 1.24 | demo | evidence/src/80.html |",
+            "| 80 | http | cloudflare | demo | evidence/src/80.html |",
+        )
+        graph = {
+            "schema_version": 1,
+            "conditions": {
+                "ports_found": {
+                    "source": "plan", "table": "asset_baseline",
+                    "test": "table_exists",
+                },
+            },
+            "actions": [
+                {
+                    "id": "a", "label": "A", "requires": ["ports_found"],
+                    "emits": [], "expand": "global", "parallel_group": "none",
+                    "rate": "scan_rate_share", "rate_weight": 1.0, "priority": 1,
+                },
+                {
+                    "id": "b", "label": "B", "requires": ["ports_found"],
+                    "emits": [], "expand": "global", "parallel_group": "none",
+                    "rate": "scan_rate_share", "rate_weight": 0.3, "priority": 2,
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(graph, work)
+            text = ready_frontier.format_text(result)
+        self.assertTrue(result["sensitive"])
+        self.assertEqual(
+            [share["weight"] for share in result["rate_plan"]["scan_rate"]["shares"]],
+            [0.5, 0.3],
+        )
+        self.assertIn("敏感目标：是", text)
+        self.assertIn("权重0.5", text)
+
+    def test_risk_order_within_priority(self):
+        plan = PLAN.replace(
+            "| 1 | t | 80 | http | /login | POST | auth_bypass | untested | - | 测认证 |",
+            "| 1 | t | 80 | http | /rce | POST | rce | untested | - | 测RCE |\n"
+            "| 2 | t | 80 | http | /auth | POST | auth_bypass | untested | - | 测认证 |",
+        )
+        graph = {
+            "schema_version": 1,
+            "conditions": {
+                "hypothesis_created": {
+                    "source": "plan", "table": "hypothesis", "test": "any_row",
+                },
+            },
+            "actions": [{
+                "id": "verify", "label": "验证",
+                "requires": ["hypothesis_created"], "emits": [],
+                "expand": "per_endpoint", "parallel_group": "per_endpoint",
+                "priority": 3,
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(graph, work)
+        targets = [item["target"] for item in result["ready"]]
+        self.assertIn("/rce", targets[0])
+
     def test_format_text_shows_groups(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)

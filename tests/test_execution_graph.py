@@ -97,6 +97,26 @@ class ValidateTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             gen_graph.validate(data)
 
+    def test_bad_rate_weight_fails(self):
+        data = base_graph()
+        data["actions"][1]["rate"] = "max_rate_share"
+        data["actions"][1]["rate_weight"] = 0.4
+        with self.assertRaises(SystemExit):
+            gen_graph.validate(data)
+
+    def test_rate_weight_without_rate_fails(self):
+        data = base_graph()
+        data["actions"][1]["rate_weight"] = 0.5
+        with self.assertRaises(SystemExit):
+            gen_graph.validate(data)
+
+    def test_json_includes_rate_weight(self):
+        data = base_graph()
+        data["actions"][1]["rate"] = "max_rate_share"
+        data["actions"][1]["rate_weight"] = 0.5
+        payload = json.loads(gen_graph.gen_json(data))
+        self.assertEqual(payload["actions"][1]["rate_weight"], 0.5)
+
 
 class GenerateTest(unittest.TestCase):
     def test_generation_idempotent(self):

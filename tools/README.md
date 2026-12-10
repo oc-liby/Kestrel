@@ -73,7 +73,7 @@ python3 tools/ledger.py render --work Work/OC-<target> --check
 python3 tools/ledger.py import --work Work/OC-<target>
 ```
 
-账本与技能加载由 `evidence/ledger.jsonl` 重放生成；`render --check` 检测表与事件流不一致。
+账本与技能加载由 `evidence/ledger.jsonl` 重放生成；`render --check` 检测表与事件流不一致。写入使用跨进程锁（`evidence/ledger.lock`）串行化；`repair` 诊断事件流，`repair --fix` 只截断文件末尾的单个坏行（先备份）。
 `import` 用于把旧产物表初始化为事件流。
 
 ```bash

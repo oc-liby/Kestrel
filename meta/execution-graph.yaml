@@ -43,6 +43,7 @@ actions:
     expand: per_port
     parallel_group: per_port
     rate: max_rate_share
+    rate_weight: 1.0
     priority: 0
 
   - id: http_probe
@@ -52,6 +53,8 @@ actions:
     expand: per_port
     service_filter: http
     parallel_group: per_endpoint
+    rate: max_rate_share
+    rate_weight: 0.5
     priority: 1
 
   - id: dir_bruteforce
@@ -62,6 +65,7 @@ actions:
     service_filter: http
     parallel_group: per_port
     rate: scan_rate_share
+    rate_weight: 1.0
     priority: 2
 
   - id: api_enum
