@@ -114,6 +114,30 @@ class ComputeTest(unittest.TestCase):
             [{"data": "deep_checklist", "producer": "vuln-discovery"}],
         )
 
+    def test_event_stream_overrides_manual_skill_table(self):
+        plan = PLAN_BASE.replace(
+            "| recon | 10:01 | 目标 | 强制 |\n",
+            "| recon | 10:01 | 目标 | 强制 |\n"
+            "| vuln-discovery | 10:02 | 清单 | 强制 |\n"
+            "| web-pentest | 10:03 | HTTP | 强制 |\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            events = [
+                {"v": 1, "seq": 1, "prev": "", "kind": "skill_load",
+                 "skill": "pentest-flow", "time": "10:00"},
+                {"v": 1, "seq": 2, "prev": "x", "kind": "skill_load",
+                 "skill": "recon", "time": "10:01"},
+            ]
+            (work / "evidence").mkdir()
+            (work / "evidence" / "ledger.jsonl").write_text(
+                "".join(json.dumps(e, ensure_ascii=False) + "\n"
+                        for e in events),
+                encoding="utf-8",
+            )
+            result = skill_gap.compute(ROUTING, work, signal="web")
+        self.assertEqual(result["missing"], ["vuln-discovery", "web-pentest"])
+
     def test_signal_ready_has_no_gap(self):
         plan = PLAN_BASE.replace(
             "| 方向 | 清单项 | 状态 | 证据/说明 |\n|---|---|---|---|\n",

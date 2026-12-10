@@ -124,7 +124,8 @@ ledger_categories:
   [sqli, xss, csrf, idor, auth_bypass, authz, file_upload, path_traversal,
    ssrf, xxe, ssti, deserialization, request_smuggling, race_condition,
    info_disclosure, business_logic, default_credential, cve, rce, webshell,
-   injection, file_parse, config, recon, ai, k8s, intranet, cloud, other]
+   injection, file_parse, config, service, web, recon, ai, k8s, intranet,
+   cloud, other]
 
 # 旧交战常见写法 → 规范类别
 category_aliases:
@@ -404,6 +405,22 @@ rules:
     stages: [end]
     severity: {end: fail}
     params: {statuses: [testing, untested]}
+  - id: ledger.stream.parse
+    detector: ledger_stream_parse
+    stages: [active, end]
+    severity: {active: fail, end: fail}
+  - id: ledger.skill_required
+    detector: ledger_skill_required
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: ledger.status_transition
+    detector: ledger_status_transition
+    stages: [active, end]
+    severity: {active: warn, end: fail}
+  - id: ledger.skill_load_order
+    detector: ledger_skill_load_order
+    stages: [active, end]
+    severity: {active: warn, end: fail}
   - id: review.structure
     detector: review_structure
     stages: [end]

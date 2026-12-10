@@ -55,7 +55,7 @@ python3 tools/skill_gap.py --signal web --work Work/OC-<target> --json
 ## ledger.py（薄封装）
 
 运行时实现在 `skills/pentest-flow/scripts/ledger.py`。账本工作台：行级技能门禁、
-WIP/暂停控制、焦点与下一步。PR1 阶段账本表是真相源；事件流与审计在后续 PR 接入。
+WIP/暂停控制、焦点与下一步。`evidence/ledger.jsonl` 事件流是唯一真相源；`plan.md` 的账本/技能表由重放生成。
 
 ```bash
 python3 tools/ledger.py add --work Work/OC-<target> --asset ... --port ... \

@@ -561,7 +561,7 @@ def build_active_plan():
                   "request_smuggling", "race_condition", "info_disclosure",
                   "business_logic", "default_credential", "cve"]
     cov = "\n".join(f"| {c} | |" for c in categories)
-    return f"""<!-- artifact_contract: 2 -->
+    return f"""<!-- artifact_contract: 3 -->
 
 ## 资产基线
 
@@ -607,7 +607,7 @@ class ContractFrameworkTest(unittest.TestCase):
     def make_work(self, tmp, plan_text, findings_text="# findings\n"):
         work = Path(tmp)
         (work / "roe.yaml").write_text(
-            'contract_version: 2\nengagement:\n  target: "10.0.0.5"\n',
+            'contract_version: 3\nengagement:\n  target: "10.0.0.5"\n',
             encoding="utf-8",
         )
         (work / "plan.md").write_text(plan_text, encoding="utf-8")
@@ -623,7 +623,7 @@ class ContractFrameworkTest(unittest.TestCase):
             self.assertEqual(ctx.exception.code, 2)
 
     def test_skeleton_stage_ignores_content_rules(self):
-        plan = "<!-- artifact_contract: 2 -->\n\n" + build_skeleton_plan()
+        plan = "<!-- artifact_contract: 3 -->\n\n" + build_skeleton_plan()
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_work(tmp, plan)
             ctx = check_artifacts.build_context(str(work), stage="skeleton")
@@ -662,7 +662,7 @@ class ContractFrameworkTest(unittest.TestCase):
         )
 
     def test_v1_product_gets_legacy_warn_only(self):
-        plan = build_active_plan().replace("<!-- artifact_contract: 2 -->\n\n", "")
+        plan = build_active_plan().replace("<!-- artifact_contract: 3 -->\n\n", "")
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_work(tmp, plan)
             ctx = check_artifacts.build_context(str(work), stage="active")
@@ -675,7 +675,7 @@ class ContractFrameworkTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_work(tmp, build_active_plan())
             (work / "roe.yaml").write_text(
-                'contract_version: 2\nengagement:\n  target: "10.0.0.5"\ngoal: "RCE"\n',
+                'contract_version: 3\nengagement:\n  target: "10.0.0.5"\ngoal: "RCE"\n',
                 encoding="utf-8",
             )
             ctx = check_artifacts.build_context(str(work), stage="active")
@@ -722,7 +722,7 @@ class ContractFrameworkTest(unittest.TestCase):
             self.assertIn("review.rounds", {f.rule_id for f in fails_end})
 
 
-BASE_PLAN = """<!-- artifact_contract: 2 -->
+BASE_PLAN = """<!-- artifact_contract: 3 -->
 # 交战计划 — 10.0.0.5
 
 ## 资产基线
@@ -827,7 +827,7 @@ BASE_FINDINGS = """# findings
 - 状态：confirmed
 """
 
-BASE_ROE = 'contract_version: 2\nengagement:\n  target: "10.0.0.5"\n'
+BASE_ROE = 'contract_version: 3\nengagement:\n  target: "10.0.0.5"\n'
 
 
 def _read(work, name):
@@ -1100,12 +1100,12 @@ def mutate(work, rule):
         plan = _read(work, "plan.md")
         _write(work, "plan.md", plan + "\n- /tmp/evil\n")
     elif detector == "legacy_version":
-        _replace_plan(work, "<!-- artifact_contract: 2 -->\n", "")
+        _replace_plan(work, "<!-- artifact_contract: 3 -->\n", "")
     elif detector == "version_conflict":
         _write(
             work,
             "roe.yaml",
-            BASE_ROE.replace("contract_version: 2", "contract_version: 1"),
+            BASE_ROE.replace("contract_version: 3", "contract_version: 1"),
         )
     elif detector == "table_evidence_exists":
         if rule.get("params", {}).get("table") == "asset_baseline":
@@ -1126,6 +1126,34 @@ def mutate(work, rule):
             "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
             "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | testing | evidence/src/x.txt | - |",
         )
+    elif detector == "ledger_stream_parse":
+        _write(work, "evidence/ledger.jsonl", "{bad json}\n")
+    elif detector == "ledger_skill_required":
+        event = {
+            "v": 1, "seq": 1, "prev": "", "kind": "row", "row": "#9",
+            "status": "confirmed", "skill": "", "data": {},
+        }
+        _write(work, "evidence/ledger.jsonl",
+               json.dumps(event, ensure_ascii=False) + "\n")
+    elif detector == "ledger_status_transition":
+        events = [
+            {"v": 1, "seq": 1, "prev": "", "kind": "row", "row": "#9",
+             "status": "untested", "skill": "recon", "data": {}},
+            {"v": 1, "seq": 2, "prev": "x", "kind": "status", "row": "#9",
+             "from": "untested", "to": "confirmed", "skills": []},
+        ]
+        _write(work, "evidence/ledger.jsonl",
+               "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
+    elif detector == "ledger_skill_load_order":
+        events = [
+            {"v": 1, "seq": 1, "prev": "", "kind": "row", "row": "#9",
+             "status": "untested", "skill": "web-pentest", "data": {}},
+            {"v": 1, "seq": 2, "prev": "x", "kind": "status", "row": "#9",
+             "from": "untested", "to": "testing",
+             "skills": ["web-pentest"]},
+        ]
+        _write(work, "evidence/ledger.jsonl",
+               "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
     elif detector == "findings_evidence_required":
         _write(
             work,
@@ -1173,7 +1201,7 @@ class LegacyAndRegressionTest(unittest.TestCase):
             self.assertNotIn("table.attack_ledger.category_required", ids)
 
     def test_legacy_historical_end_has_no_fail(self):
-        plan = BASE_PLAN.replace("<!-- artifact_contract: 2 -->\n", "")
+        plan = BASE_PLAN.replace("<!-- artifact_contract: 3 -->\n", "")
         old_permission = """## 权限账本
 
 | # | 身份 | 权限 | 当前层 | 状态 |
@@ -1189,6 +1217,153 @@ class LegacyAndRegressionTest(unittest.TestCase):
             ids = {finding.rule_id for finding in fails + warns}
             self.assertIn("legacy.version", ids)
             self.assertEqual(fails, [])
+
+
+class LedgerStreamPriorityTest(unittest.TestCase):
+    """事件流存在时，可手改的表不得影响账本/技能门禁判定。"""
+
+    def make_work(self, tmp):
+        work = Path(tmp)
+        (work / "evidence" / "src").mkdir(parents=True)
+        (work / "evidence" / "src" / "x.txt").write_text("proof\n", encoding="utf-8")
+        _write(work, "plan.md", BASE_PLAN)
+        _write(work, "findings.md", BASE_FINDINGS)
+        _write(work, "roe.yaml", BASE_ROE)
+        return work
+
+    def test_event_stream_overrides_editable_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            event = {
+                "v": 1, "seq": 1, "prev": "", "kind": "row", "row": "#9",
+                "status": "testing", "skill": "web-pentest", "data": {},
+            }
+            _write(work, "evidence/ledger.jsonl",
+                   json.dumps(event, ensure_ascii=False) + "\n")
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            ids = {finding.rule_id for finding in fails + warns}
+        self.assertIn("ledger.status_absent", ids)
+        self.assertIn("table.attack_ledger.pending", ids)
+
+    def test_manual_skill_table_does_not_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            event = {
+                "v": 1, "seq": 1, "prev": "", "kind": "skill_load",
+                "skill": "pentest-flow", "time": "10:00",
+                "signal": "开始", "basis": "主流程",
+            }
+            _write(work, "evidence/ledger.jsonl",
+                   json.dumps(event, ensure_ascii=False) + "\n")
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            messages = [finding.message for finding in fails + warns]
+        self.assertTrue(
+            any("recon" in message for message in messages),
+            messages,
+        )
+
+
+    def test_other_category_skips_skill_required(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            event = {
+                "v": 1, "seq": 1, "prev": "", "kind": "row", "row": "#9",
+                "status": "confirmed", "skill": "",
+                "data": {"类别": "other"},
+            }
+            _write(work, "evidence/ledger.jsonl",
+                   json.dumps(event, ensure_ascii=False) + "\n")
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            ids = {finding.rule_id for finding in fails + warns}
+        self.assertNotIn("ledger.skill_required", ids)
+
+
+class EvidenceValidationTest(unittest.TestCase):
+    """证据边界：目录、通配符、越界、非 ASCII、占位文本都必须被识别。"""
+
+    ROW = ("| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed "
+           "| evidence/src/x.txt | - |")
+
+    def make_work(self, tmp):
+        work = Path(tmp)
+        (work / "evidence" / "src").mkdir(parents=True)
+        (work / "evidence" / "src" / "x.txt").write_text("proof\n", encoding="utf-8")
+        (work / "evidence" / "my file.txt").write_text("proof\n", encoding="utf-8")
+        _write(work, "plan.md", BASE_PLAN)
+        _write(work, "findings.md", BASE_FINDINGS)
+        _write(work, "roe.yaml", BASE_ROE)
+        return work
+
+    def replace_evidence(self, work, value):
+        _replace_plan(
+            work,
+            "| evidence/src/x.txt | - |",
+            "| %s | - |" % value,
+        )
+
+    def ledger_issues(self, work):
+        ctx = check_artifacts.build_context(str(work), stage="end")
+        return check_artifacts.detect_table_evidence_exists(
+            ctx, {"table": "attack_ledger"})
+
+    def test_path_traversal_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            (work.parent / "secret.txt").write_text("secret\n", encoding="utf-8")
+            self.replace_evidence(work, "evidence/../../secret.txt")
+            issues = self.ledger_issues(work)
+        self.assertTrue(any("越界" in issue for issue in issues), issues)
+
+    def test_directory_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            self.replace_evidence(work, "evidence/src")
+            issues = self.ledger_issues(work)
+        self.assertTrue(any("目录" in issue for issue in issues), issues)
+
+    def test_wildcard_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            self.replace_evidence(work, "evidence/*.txt")
+            issues = self.ledger_issues(work)
+        self.assertTrue(any("通配符" in issue for issue in issues), issues)
+
+    def test_non_ascii_missing_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            self.replace_evidence(work, "evidence/证据-不存在.txt")
+            issues = self.ledger_issues(work)
+        self.assertTrue(any("不存在" in issue for issue in issues), issues)
+
+    def test_path_with_space_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            self.replace_evidence(work, "evidence/my file.txt")
+            issues = self.ledger_issues(work)
+        self.assertEqual(issues, [])
+
+    def test_findings_placeholder_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            _write(work, "findings.md",
+                   BASE_FINDINGS.replace(
+                       "- 证据：evidence/src/x.txt", "- 证据：见会话"))
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            issues = check_artifacts.detect_findings_evidence_required(ctx, {})
+        self.assertTrue(issues)
+
+    def test_findings_non_ascii_missing_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            _write(work, "findings.md",
+                   BASE_FINDINGS.replace(
+                       "evidence/src/x.txt", "evidence/证据-不存在.txt"))
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            issues = check_artifacts.detect_findings_evidence_exists(ctx, {})
+        self.assertTrue(any("不存在" in issue for issue in issues), issues)
 
 
 class RuleMatrixTest(unittest.TestCase):

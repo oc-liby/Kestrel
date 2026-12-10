@@ -53,11 +53,18 @@ class NewEngagementTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             work = new_engagement.create_engagement("10.0.0.5", Path(tmp))
             (work / "plan.md").write_text("旧内容\n", encoding="utf-8")
+            (work / "evidence" / "ledger.jsonl").write_text(
+                '{"seq": 1}\n', encoding="utf-8")
             new_engagement.create_engagement("10.0.0.5", Path(tmp), force=True)
             backups = list(work.glob(".new-engagement-backup-*"))
             self.assertEqual(len(backups), 1, backups)
             self.assertEqual(
                 (backups[0] / "plan.md").read_text(encoding="utf-8"), "旧内容\n"
+            )
+            self.assertEqual(
+                (backups[0] / "evidence" / "ledger.jsonl").read_text(
+                    encoding="utf-8"),
+                '{"seq": 1}\n',
             )
 
     def test_new_engagement_writes_markers(self):

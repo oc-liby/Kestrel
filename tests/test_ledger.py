@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ledger.py 的回归测试（PR1：表为真相）。"""
+"""ledger.py 的回归测试（事件流是唯一真相源）。"""
 
 import contextlib
 import io
@@ -168,7 +168,8 @@ class StartTest(unittest.TestCase):
             run(work, "start", "--row", "#1")
             run(work, "start", "--row", "#2")
             code, _, err = run(work, "start", "--row", "#3")
-            forced, _, _ = run(work, "start", "--row", "#3", "--force")
+            forced, _, _ = run(
+                work, "start", "--row", "#3", "--force", "--reason", "并发验证需要")
         self.assertEqual(code, 1)
         self.assertIn("WIP", err)
         self.assertEqual(forced, 0)
@@ -362,6 +363,308 @@ class EventStreamTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue(events)
         self.assertTrue(all(event["kind"] == "skill_load" for event in events))
+
+
+class IngestTest(unittest.TestCase):
+    ENTRIES = [{
+        "asset": "10.0.0.5", "port": "8080", "service": "nginx",
+        "endpoint": "/admin", "method": "GET", "category": "web",
+        "evidence": "evidence/src/x.txt", "next": "Web 17 类测试",
+    }]
+
+    def test_ingest_survives_later_ledger_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            result = ledger.ingest_entries(work, self.ENTRIES)
+            add_auth(work)
+            _header, rows = ledger_rows(work)
+            ports = [row["端口"] for row in rows]
+            ids = [row["#"] for row in rows]
+        self.assertEqual(len(result["imported"]), 1)
+        self.assertEqual(ids, ["1", "2"])
+        self.assertIn("8080", ports)
+        self.assertIn("80", ports)
+
+    def test_ingest_dedupes_by_asset_port(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            first = ledger.ingest_entries(work, self.ENTRIES)
+            second = ledger.ingest_entries(work, self.ENTRIES)
+        self.assertEqual(len(first["imported"]), 1)
+        self.assertEqual(second["skipped"], 1)
+        self.assertEqual(second["imported"], [])
+
+    def test_ingest_rejects_reused_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            ledger.ingest_entries(work, self.ENTRIES)
+            with self.assertRaises(ledger.LedgerError):
+                ledger.ingest_entries(
+                    work, [dict(self.ENTRIES[0], port="9090")], start=1)
+
+
+class SkillGateEventTest(unittest.TestCase):
+    def test_manual_skill_row_cannot_bypass_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=PLAN_NO_WEB)
+            add_auth(work)
+            text = (work / "plan.md").read_text(encoding="utf-8")
+            (work / "plan.md").write_text(
+                text.replace(
+                    "| pentest-flow | 10:00 | 开始 | 主流程 |",
+                    "| pentest-flow | 10:00 | 开始 | 主流程 |\n"
+                    "| web-pentest | 10:01 | HTTP | 手工补记 |",
+                ),
+                encoding="utf-8",
+            )
+            code, _, err = run(work, "start", "--row", "#1")
+        self.assertEqual(code, 1)
+        self.assertIn("未加载", err)
+
+
+class EvidenceBoundaryTest(unittest.TestCase):
+    def test_path_traversal_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            (work.parent / "secret.txt").write_text("secret\n", encoding="utf-8")
+            code, _, err = run(
+                work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/../../secret.txt",
+            )
+            events = ledger.load_events(work)
+        self.assertEqual(code, 1)
+        self.assertIn("越界", err)
+        self.assertFalse(any(
+            event.get("evidence") for event in events
+            if event.get("kind") == "status"))
+
+
+class StartReasonTest(unittest.TestCase):
+    def test_force_requires_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            for endpoint in ("/a", "/b", "/c"):
+                add_auth(work, endpoint=endpoint)
+            run(work, "start", "--row", "#1")
+            run(work, "start", "--row", "#2")
+            code, _, err = run(work, "start", "--row", "#3", "--force")
+        self.assertEqual(code, 1)
+        self.assertIn("--reason", err)
+
+    def test_force_reason_recorded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            for endpoint in ("/a", "/b", "/c"):
+                add_auth(work, endpoint=endpoint)
+            run(work, "start", "--row", "#1")
+            run(work, "start", "--row", "#2")
+            code, _, _ = run(
+                work, "start", "--row", "#3", "--force",
+                "--reason", "并发验证需要")
+            events = ledger.load_events(work)
+            forced = [event for event in events if event.get("force")]
+        self.assertEqual(code, 0)
+        self.assertEqual(len(forced), 1)
+        self.assertEqual(forced[0]["reason"], "并发验证需要")
+
+    def test_reopen_requires_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/src/x.txt")
+            code, _, err = run(work, "start", "--row", "#1", "--reopen")
+        self.assertEqual(code, 1)
+        self.assertIn("--reason", err)
+
+
+class BlockedNoteTest(unittest.TestCase):
+    def test_negative_phrasing_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            code, _, err = run(
+                work, "result", "--row", "#1", "--status", "blocked",
+                "--note", "未尝试任何方法",
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("blocked", err)
+
+    def test_blocked_with_evidence_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            code, _, _ = run(
+                work, "result", "--row", "#1", "--status", "blocked",
+                "--evidence", "evidence/src/x.txt",
+            )
+            _header, rows = ledger_rows(work)
+        self.assertEqual(code, 0)
+        self.assertEqual(rows[0]["状态"], "blocked")
+
+
+class ReadOnlyAuditTest(unittest.TestCase):
+    def test_audit_does_not_bootstrap_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, _, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 0)
+        self.assertFalse(ledger.event_path(work).exists())
+
+    def test_focus_does_not_bootstrap_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, _, _ = run(work, "focus")
+        self.assertEqual(code, 0)
+        self.assertFalse(ledger.event_path(work).exists())
+
+
+class LegacyEndAuditTest(unittest.TestCase):
+    def test_import_then_end_audit_has_no_evidence_or_skill_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=LEGACY_PLAN)
+            run(work, "import")
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertNotIn("ledger.evidence.exists", out)
+        self.assertNotIn("ledger.skill.required", out)
+
+    def test_imported_dash_evidence_is_not_checked(self):
+        plan = LEGACY_PLAN.replace("evidence/src/x.txt", "-")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            run(work, "import")
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertNotIn("ledger.evidence.exists", out)
+
+    def test_set_skill_fills_imported_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=LEGACY_PLAN)
+            run(work, "import")
+            code, out, _ = run(work, "audit", "--stage", "end")
+            self.assertIn("ledger.skill.imported", out)
+            code, out, _ = run(
+                work, "set-skill", "--row", "#1", "--skill", "web-pentest")
+            _header, rows = ledger_rows(work)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(rows[0]["技能"], "web-pentest")
+
+
+class HashChainStrictTest(unittest.TestCase):
+    def test_removed_event_without_prev_is_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "pause", "--row", "#1",
+                "--reason", "切换", "--resume", "回来")
+            path = ledger.event_path(work)
+            events = [
+                json.loads(line) for line in
+                path.read_text(encoding="utf-8").splitlines() if line.strip()
+            ]
+            del events[1]
+            events[-1].pop("prev", None)
+            path.write_text(
+                "\n".join(json.dumps(e, ensure_ascii=False) for e in events) + "\n",
+                encoding="utf-8",
+            )
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 1)
+        self.assertTrue(
+            "ledger.hash.seq" in out or "ledger.hash.chain" in out, out)
+
+
+class UsageErrorTest(unittest.TestCase):
+    def test_unknown_skill_name_exit_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, _, err = run(
+                work, "add", "--asset", "t", "--port", "80", "--service", "s",
+                "--endpoint", "/x", "--method", "GET", "--category",
+                "auth_bypass", "--skill", "no-such-skill",
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("技能不存在", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_skill_command_unknown_name_exit_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, _, err = run(
+                work, "skill", "--name", "no-such-skill", "--signal", "x")
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
+
+
+class NewlineInjectionTest(unittest.TestCase):
+    def test_newline_is_flattened(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work, endpoint="/a\n| 99 | evil")
+            _header, rows = ledger_rows(work)
+        self.assertEqual(len(rows), 1)
+        self.assertIn("/a", rows[0]["接口/参数"])
+        self.assertNotIn("\n", rows[0]["接口/参数"])
+
+
+class ActiveStageTest(unittest.TestCase):
+    def test_active_demotes_skill_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            events = [
+                {
+                    "v": 1, "seq": 1, "prev": "", "kind": "row", "row": "#1",
+                    "data": {
+                        "资产": "t", "端口": "80", "服务": "s",
+                        "接口/参数": "/x", "方法": "GET", "类别": "auth_bypass",
+                    },
+                    "status": "testing", "skill": "web-pentest", "note": "待测",
+                },
+                {
+                    "v": 1, "seq": 2, "prev": "", "kind": "status", "row": "#1",
+                    "from": "untested", "to": "testing", "skills": ["web-pentest"],
+                },
+            ]
+            events[1]["prev"] = ledger.event_hash(events[0])
+            ledger.event_path(work).write_text(
+                "\n".join(json.dumps(event, ensure_ascii=False) for event in events) + "\n",
+                encoding="utf-8",
+            )
+            code, out, _ = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 0)
+        self.assertIn("[WARN] ledger.skill.order", out)
+
+
+class ContractConsistencyTest(unittest.TestCase):
+    def test_blocked_markers_match_contract(self):
+        contract = ledger.load_json(ledger.CONTRACT_JSON)
+        expected = contract["tables"]["attack_ledger"]["blocked_markers"]
+        self.assertEqual(list(ledger.BLOCKED_MARKERS), expected)
+
+    def test_missing_contract_file_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ledger.LedgerUsageError):
+                ledger.load_json(Path(tmp) / "missing.json")
+
+    def test_other_category_terminal_row_exempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, out, err = run(
+                work, "add", "--asset", "t", "--port", "80", "--service", "s",
+                "--endpoint", "/x", "--method", "GET", "--category", "other",
+            )
+            self.assertEqual(code, 0, err)
+            run(work, "start", "--row", "#1")
+            run(work, "result", "--row", "#1", "--status", "confirmed",
+                "--evidence", "evidence/src/x.txt")
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ledger.skill.required", out)
 
 
 class AuditTest(unittest.TestCase):

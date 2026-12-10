@@ -134,21 +134,102 @@ class ComputeTest(unittest.TestCase):
             result = ready_frontier.compute(GRAPH, work)
         self.assertIn("port_scan", result["completed"])
         actions = {item["action"] for item in result["ready"]}
-        self.assertIn("service_fingerprint", actions)
+        # 基线中的服务/版本都已识别，不再重复推荐服务识别。
+        self.assertNotIn("service_fingerprint", actions)
         self.assertIn("http_probe", actions)
         blocked = {item["action"]: item for item in result["blocked"]}
         self.assertIn("hypothesis_confirmed", blocked["exploit_deliver"]["missing"])
         self.assertIn("user_confirmed_end", blocked["cleanup"]["manual"])
 
-    def test_per_port_expands_pending_ledger_ports(self):
+    def per_port_graph(self):
+        return {
+            "schema_version": 1,
+            "conditions": {
+                "ports_found": {
+                    "source": "plan", "table": "asset_baseline",
+                    "test": "table_exists",
+                },
+            },
+            "actions": [{
+                "id": "service_fingerprint", "label": "服务识别",
+                "requires": ["ports_found"],
+                "emits": ["service_identified", "version_known"],
+                "expand": "per_port", "parallel_group": "per_port",
+                "rate": "max_rate_share", "priority": 0,
+            }],
+        }
+
+    def test_per_port_includes_unidentified_baseline_port(self):
+        plan = """# P
+
+## 资产基线
+
+| 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
+|---|---|---|---|---|
+| 80 |  |  |  | e |
+| 22 | ssh |  | - | e |
+
+## 攻击面账本
+
+| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | t | 22 | ssh | - | - | service | untested | - | 识别 |
+"""
         with tempfile.TemporaryDirectory() as tmp:
-            work = make_work(tmp)
-            result = ready_frontier.compute(GRAPH, work)
-        targets = [
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(self.per_port_graph(), work)
+        targets = [item["target"] for item in result["ready"]]
+        # 80 未识别必须出现；22 版本为空仍需复核。
+        self.assertEqual(sorted(targets), ["22", "80"])
+
+    def test_per_port_filters_fully_identified_ports(self):
+        plan = """# P
+
+## 资产基线
+
+| 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
+|---|---|---|---|---|
+| 80 | http | nginx 1.24 | demo | e |
+| 22 | ssh | OpenSSH 8.9 | - | e |
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(self.per_port_graph(), work)
+        self.assertEqual(result["ready"], [])
+
+    def test_real_graph_filters_completed_ports(self):
+        graph_path = (
+            SCRIPTS.parent / "references" / "execution-graph.generated.json")
+        graph = json.loads(graph_path.read_text(encoding="utf-8"))
+        plan = """# P
+
+## 资产基线
+
+| 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
+|---|---|---|---|---|
+| 80 |  |  |  | e |
+| 8080 | http | nginx 1.2 | demo | e |
+| 22 | ssh | OpenSSH 9 | - | e |
+
+## 攻击面账本
+
+| # | 资产 | 端口 | 服务 | 接口/参数 | 方法 | 类别 | 状态 | 证据 | 下一步 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | t | 22 | ssh | - | - | service | untested | - | 识别 |
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(graph, work)
+        fingerprints = [
             item["target"] for item in result["ready"]
             if item["action"] == "service_fingerprint"
         ]
-        self.assertEqual(targets, ["80"])
+        probes = [
+            item["target"] for item in result["ready"]
+            if item["action"] == "http_probe"
+        ]
+        self.assertEqual(fingerprints, ["80"])
+        self.assertEqual(probes, ["80"])
 
     def test_per_endpoint_expands_pending_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -181,6 +262,12 @@ class ComputeTest(unittest.TestCase):
 
     def test_rate_plan_splits_budget(self):
         plan = PLAN.replace(
+            "| 80 | http | nginx 1.24 | demo | evidence/src/80.html |",
+            "| 80 |  |  | demo | evidence/src/80.html |",
+        ).replace(
+            "| 22 | ssh | OpenSSH 8.9 | - | evidence/src/nmap.txt |",
+            "| 22 |  |  | - | evidence/src/nmap.txt |",
+        ).replace(
             "| 2 | t | 22 | ssh | - | - | default_credential | confirmed | evidence/src/22.txt | 无 |",
             "| 2 | t | 22 | ssh | - | - | default_credential | untested | - | 测 SSH |",
         )
@@ -316,6 +403,13 @@ class ComputeTest(unittest.TestCase):
             result = ready_frontier.compute(graph, work)
         self.assertIn("prep", result["completed"])
         self.assertEqual(result["ready"], [])
+
+    def test_format_text_shows_groups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            result = ready_frontier.compute(GRAPH, work)
+            text = ready_frontier.format_text(result)
+        self.assertIn("并行组：", text)
 
     def test_missing_plan_raises(self):
         with tempfile.TemporaryDirectory() as tmp:

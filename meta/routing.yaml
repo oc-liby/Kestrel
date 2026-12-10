@@ -83,6 +83,9 @@ category_skills:
   injection: web-pentest
   file_parse: web-pentest
   config: web-pentest
+  # 扫描导入的入口类别：service 对应服务/版本识别，web 对应未分类的 HTTP 接口
+  service: recon
+  web: web-pentest
   recon: recon
   ai: ai-mcp-security
   k8s: k8s-container

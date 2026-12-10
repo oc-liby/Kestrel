@@ -144,23 +144,36 @@ class ImportTest(unittest.TestCase):
             rows = import_scan.build_rows(kept, max_id + 1)
             self.assertIn("| 2 | 10.0.0.5 | 8080 |", rows[0])
 
-    def test_append_rows_is_transactional(self):
+    def test_append_entries_writes_events(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)
-            before = (work / "plan.md").read_text(encoding="utf-8")
-            rows = ["| 2 | 10.0.0.5 | 8080 | http (nginx) | / | GET | web | "
-                    "untested | evidence/src/nmap.xml | Web 17 类测试 |"]
-            import_scan.append_rows(work, rows)
+            path = work / "evidence" / "src" / "nmap.xml"
+            path.write_text(NMAP_XML, encoding="utf-8")
+            entries = [{
+                "asset": "10.0.0.5", "port": "8080", "service": "nginx",
+                "endpoint": "/", "method": "GET", "category": "web",
+                "evidence": "evidence/src/nmap.xml", "next": "Web 17 类测试",
+            }]
+            result = import_scan.append_entries(work, entries)
+            self.assertEqual(result["skipped"], 0)
+            self.assertEqual(len(result["imported"]), 1)
+            self.assertTrue((work / "evidence" / "ledger.jsonl").is_file())
             after = (work / "plan.md").read_text(encoding="utf-8")
-            self.assertIn(rows[0], after)
-            self.assertTrue(after.startswith(before.split("| 1 |")[0]))
+            self.assertIn("| 2 | 10.0.0.5 | 8080 | nginx |", after)
+            self.assertIn("| web |", after)
+            events = import_scan.ledger.load_events(work)
+            rows = import_scan.ledger.replay_ledger(events)
+            self.assertEqual([row["端口"] for row in rows], ["22", "8080"])
 
-    def test_append_rows_missing_section_fails(self):
+    def test_append_entries_missing_section_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp, plan="# plan\n\n## 复盘\n\n- x\n")
-            with self.assertRaises(ValueError):
-                import_scan.append_rows(work, ["| 1 | a | 80 | x | / | GET | "
-                                               "web | untested | e | t |"])
+            entries = [{
+                "asset": "a", "port": "80", "service": "x", "endpoint": "/",
+                "method": "GET", "category": "web",
+            }]
+            with self.assertRaises(import_scan.ledger.LedgerError):
+                import_scan.append_entries(work, entries)
 
 
 class MainTest(unittest.TestCase):
@@ -192,7 +205,8 @@ class MainTest(unittest.TestCase):
             path.write_text(NMAP_XML, encoding="utf-8")
             code, out = self.call_main(work, path, "--append")
             self.assertEqual(code, 0, out)
-            self.assertIn("已追加", out)
+            self.assertIn("已入账", out)
+            self.assertTrue((work / "evidence" / "ledger.jsonl").is_file())
             text = (work / "plan.md").read_text(encoding="utf-8")
             self.assertIn("| 2 | 10.0.0.5 | 8080 | nginx |", text)
 

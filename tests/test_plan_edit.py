@@ -44,20 +44,28 @@ class PlanEditTest(unittest.TestCase):
         path.write_bytes(data)
         return path
 
-    def test_append_row_to_ledger(self):
+    def test_append_row_to_ledger_rejected(self):
+        with self.assertRaises(ValueError):
+            plan_edit.append_row(
+                PLAN,
+                "## 攻击面账本",
+                "| 2 | y | 443 | untested |",
+            )
+
+    def test_append_row_to_contract_table(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = self.write_plan(tmp)
             new_text, lineno = plan_edit.append_row(
                 path.read_text(encoding="utf-8"),
-                "## 攻击面账本",
-                "| 2 | y | 443 | untested |",
+                "## 结束检查",
+                "| 3 | c | x | PASS |",
             )
-            self.assertIn("| 2 | y | 443 | untested |", new_text)
+            self.assertIn("| 3 | c | x | PASS |", new_text)
             self.assertLess(
-                new_text.index("| 2 | y | 443 | untested |"),
-                new_text.index("## 结束检查"),
+                new_text.index("| 3 | c | x | PASS |"),
+                new_text.index("## 复盘"),
             )
-            self.assertEqual(lineno, 8)
+            self.assertEqual(lineno, 15)
 
     def test_append_row_empty_table(self):
         text = "## 覆盖清单\n\n| 类别 | 状态 |\n|---|---|\n\n## 复盘\n"
@@ -96,15 +104,19 @@ class PlanEditTest(unittest.TestCase):
                 text = handle.read()
             new_text, _ = plan_edit.append_row(
                 text,
-                "## 攻击面账本",
-                "| 2 | y | 443 | untested |",
+                "## 结束检查",
+                "| 3 | c | x | PASS |",
             )
-            self.assertIn("| 2 | y | 443 | untested |\r\n", new_text)
+            self.assertIn("| 3 | c | x | PASS |\r\n", new_text)
             self.assertNotIn("\n", new_text.replace("\r\n", ""))
 
     def test_plan_edit_reads_contract_sections(self):
         contract = plan_edit.load_contract()
-        plan_edit.validate_section("## 攻击面账本", contract)
+        plan_edit.validate_section("## 结束检查", contract)
+        with self.assertRaises(ValueError):
+            plan_edit.validate_section("## 攻击面账本", contract)
+        with self.assertRaises(ValueError):
+            plan_edit.validate_section("## 技能加载", contract)
         with self.assertRaises(ValueError):
             plan_edit.validate_section("## 不存在", contract)
 
@@ -157,8 +169,8 @@ class BatchEditTest(unittest.TestCase):
         ops = [
             {
                 "op": "append-row",
-                "section": "## 攻击面账本",
-                "row": "| 2 | y | 443 | untested |",
+                "section": "## 结束检查",
+                "row": "| 3 | c | x | PASS |",
             },
             {
                 "op": "set-row",
@@ -168,7 +180,7 @@ class BatchEditTest(unittest.TestCase):
             },
         ]
         new_text, results = plan_edit.apply_ops(PLAN, ops, contract, sections)
-        self.assertIn("| 2 | y | 443 | untested |", new_text)
+        self.assertIn("| 3 | c | x | PASS |", new_text)
         self.assertIn("| 2 | b | x | FAIL |", new_text)
         self.assertEqual([item[1] for item in results], ["append-row", "set-row"])
 
@@ -178,13 +190,13 @@ class BatchEditTest(unittest.TestCase):
         ops = [
             {
                 "op": "append-row",
-                "section": "## 攻击面账本",
-                "row": "| 2 | y | 443 | untested |",
+                "section": "## 结束检查",
+                "row": "| 3 | z | x | PASS |",
             },
             {
                 "op": "append-row",
                 "section": "## 不存在",
-                "row": "| 3 | z |",
+                "row": "| 4 | z |",
             },
         ]
         with self.assertRaises(ValueError):
@@ -203,8 +215,8 @@ class BatchEditTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = self.write_plan(tmp)
             ops = [
-                {"op": "append-row", "section": "## 攻击面账本",
-                 "row": "| 2 | y | 443 | untested |"},
+                {"op": "append-row", "section": "## 结束检查",
+                 "row": "| 3 | c | x | PASS |"},
                 {"op": "set-row", "section": "## 结束检查", "key": 1,
                  "row": "| 1 | a | x | FAIL |"},
             ]
@@ -216,7 +228,7 @@ class BatchEditTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             text = path.read_text(encoding="utf-8")
-            self.assertIn("| 2 | y | 443 | untested |", text)
+            self.assertIn("| 3 | c | x | PASS |", text)
             self.assertIn("| 1 | a | x | FAIL |", text)
 
     def test_cli_batch_rollback(self):
@@ -224,9 +236,9 @@ class BatchEditTest(unittest.TestCase):
             path = self.write_plan(tmp)
             before = path.read_text(encoding="utf-8")
             ops = [
-                {"op": "append-row", "section": "## 攻击面账本",
-                 "row": "| 2 | y | 443 | untested |"},
-                {"op": "append-row", "section": "## 不存在", "row": "| 3 | z |"},
+                {"op": "append-row", "section": "## 结束检查",
+                 "row": "| 3 | c | x | PASS |"},
+                {"op": "append-row", "section": "## 不存在", "row": "| 4 | z |"},
             ]
             cmd = [sys.executable, str(SCRIPTS / "plan_edit.py"),
                    "batch", "--file", str(path)]
