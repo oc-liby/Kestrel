@@ -640,6 +640,86 @@ class ActiveStageTest(unittest.TestCase):
         self.assertIn("[WARN] ledger.skill.order", out)
 
 
+class FindingsAuditTest(unittest.TestCase):
+    def test_findings_path_traversal_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "findings.md").write_text(
+                "## F-001 标题 — confirmed\n"
+                "- 证据：evidence/../../secret.txt\n",
+                encoding="utf-8",
+            )
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 1)
+        self.assertIn("证据越界", out)
+
+    def test_findings_missing_evidence_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "findings.md").write_text(
+                "## F-001 标题 — confirmed\n"
+                "- 证据：evidence/src/missing.txt\n",
+                encoding="utf-8",
+            )
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 1)
+        self.assertIn("证据不存在", out)
+
+    def test_blocked_contract_marker_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            code, _, err = run(
+                work, "result", "--row", "#1", "--status", "blocked",
+                "--note", "被 WAF 拒绝",
+            )
+        self.assertEqual(code, 0, err)
+
+
+class BrokenStreamTest(unittest.TestCase):
+    def test_invalid_seq_is_business_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            ledger.event_path(work).write_text(
+                '{"seq": null}\n', encoding="utf-8")
+            code, _, err = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 1)
+        self.assertIn("seq 非正整数", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_non_utf8_stream_is_business_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            ledger.event_path(work).write_bytes(b"\xff\xfe\x00")
+            code, _, err = run(work, "audit", "--stage", "active")
+        self.assertEqual(code, 1)
+        self.assertIn("读取失败", err)
+        self.assertNotIn("Traceback", err)
+
+
+class RenderCheckTest(unittest.TestCase):
+    def test_render_check_detects_deleted_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            text = (work / "plan.md").read_text(encoding="utf-8")
+            start = text.index("## 攻击面账本")
+            end = text.index("## 技能加载")
+            text = text[:start] + "## 攻击面账本\n\n" + text[end:]
+            (work / "plan.md").write_text(text, encoding="utf-8")
+            code, out, _ = run(work, "render", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("缺少表格", out)
+
+    def test_failed_add_does_not_create_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, _, _ = add_auth(work, category="nope")
+            self.assertEqual(code, 1)
+            self.assertFalse(ledger.event_path(work).exists())
+
+
 class ContractConsistencyTest(unittest.TestCase):
     def test_blocked_markers_match_contract(self):
         contract = ledger.load_json(ledger.CONTRACT_JSON)

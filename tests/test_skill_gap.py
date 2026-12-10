@@ -138,6 +138,15 @@ class ComputeTest(unittest.TestCase):
             result = skill_gap.compute(ROUTING, work, signal="web")
         self.assertEqual(result["missing"], ["vuln-discovery", "web-pentest"])
 
+    def test_broken_stream_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "evidence").mkdir()
+            (work / "evidence" / "ledger.jsonl").write_text(
+                "{bad\n", encoding="utf-8")
+            with self.assertRaises(skill_gap.GapError):
+                skill_gap.compute(ROUTING, work, signal="web")
+
     def test_signal_ready_has_no_gap(self):
         plan = PLAN_BASE.replace(
             "| 方向 | 清单项 | 状态 | 证据/说明 |\n|---|---|---|---|\n",

@@ -1281,6 +1281,106 @@ class LedgerStreamPriorityTest(unittest.TestCase):
         self.assertNotIn("ledger.skill_required", ids)
 
 
+class EmptyStreamAndFindingsTest(unittest.TestCase):
+    """空事件流回退表、v2 import 占位证据豁免、findings 状态口径。"""
+
+    def make_work(self, tmp, plan=BASE_PLAN):
+        work = Path(tmp)
+        (work / "evidence" / "src").mkdir(parents=True)
+        (work / "evidence" / "src" / "x.txt").write_text("proof\n", encoding="utf-8")
+        _write(work, "plan.md", plan)
+        _write(work, "findings.md", BASE_FINDINGS)
+        _write(work, "roe.yaml", BASE_ROE)
+        return work
+
+    def test_empty_stream_falls_back_to_table(self):
+        plan = BASE_PLAN.replace(
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | confirmed | evidence/src/x.txt | - |",
+            "| 1 | 10.0.0.5 | 80 | http | /x | GET | 认证 | testing | evidence/src/x.txt | - |",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            _write(work, "evidence/ledger.jsonl", "")
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            self.assertIsNone(ctx.ledger_events)
+            fails, warns = check_artifacts.run_rules(ctx)
+            ids = {finding.rule_id for finding in fails + warns}
+        self.assertIn("ledger.status_absent", ids)
+
+    def test_v2_with_empty_stream_is_legacy(self):
+        plan = BASE_PLAN.replace("artifact_contract: 3", "artifact_contract: 2")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            _write(work, "evidence/ledger.jsonl", "")
+            ctx = check_artifacts.build_context(str(work), stage="end")
+        self.assertTrue(ctx.legacy)
+        self.assertIsNone(ctx.ledger_events)
+
+    def test_v2_import_dash_evidence_not_failed(self):
+        plan = BASE_PLAN.replace(
+            "artifact_contract: 3", "artifact_contract: 2"
+        ).replace(
+            "| confirmed | evidence/src/x.txt | - |",
+            "| confirmed | - | - |",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ledger = check_artifacts.ledger
+            ledger.bootstrap_events(work, plan)
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            ids = {finding.rule_id for finding in fails + warns}
+        self.assertNotIn("table.attack_ledger.evidence_path", ids)
+        self.assertNotIn("table.attack_ledger.evidence_exists", ids)
+
+    def test_confirmed_title_attempt_text_does_not_rescue(self):
+        findings = (
+            "## F-001 标题 — confirmed\n"
+            "- 证据：见会话\n"
+            "- 备注：已尝试但无输出\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            _write(work, "findings.md", findings)
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            issues = check_artifacts.detect_findings_evidence_required(ctx, {})
+        self.assertTrue(issues)
+
+    def test_blocked_title_accepts_contract_marker(self):
+        findings = (
+            "## F-001 标题 — blocked\n"
+            "- 备注：被 WAF 拒绝\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            _write(work, "findings.md", findings)
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            issues = check_artifacts.detect_findings_evidence_required(ctx, {})
+        self.assertEqual(issues, [])
+
+    def test_status_line_confirmed_requires_evidence(self):
+        findings = (
+            "## F-001 标题\n"
+            "- 状态：confirmed\n"
+            "- 备注：已尝试但无输出\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            _write(work, "findings.md", findings)
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            issues = check_artifacts.detect_findings_evidence_required(ctx, {})
+        self.assertTrue(issues)
+
+    def test_broken_stream_reports_parse_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp)
+            _write(work, "evidence/ledger.jsonl", '{"seq": null}\n')
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warns = check_artifacts.run_rules(ctx)
+            ids = {finding.rule_id for finding in fails + warns}
+        self.assertIn("ledger.stream.parse", ids)
+
+
 class EvidenceValidationTest(unittest.TestCase):
     """证据边界：目录、通配符、越界、非 ASCII、占位文本都必须被识别。"""
 
@@ -1316,7 +1416,6 @@ class EvidenceValidationTest(unittest.TestCase):
             self.replace_evidence(work, "evidence/../../secret.txt")
             issues = self.ledger_issues(work)
         self.assertTrue(any("越界" in issue for issue in issues), issues)
-
     def test_directory_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_work(tmp)

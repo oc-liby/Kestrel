@@ -404,6 +404,48 @@ class ComputeTest(unittest.TestCase):
         self.assertIn("prep", result["completed"])
         self.assertEqual(result["ready"], [])
 
+    def test_placeholder_values_are_not_treated_as_identified(self):
+        plan = """# P
+
+## 资产基线
+
+| 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
+|---|---|---|---|---|
+| 80 | unknown | - | - | e |
+| 22 | unknown | - | unknown | e |
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(self.per_port_graph(), work)
+        targets = [item["target"] for item in result["ready"]]
+        self.assertEqual(sorted(targets), ["22", "80"])
+
+    def test_dir_bruteforce_not_completed_by_any_endpoint(self):
+        plan = PLAN.replace(
+            "| 1 | t | 80 | http | /login | POST | auth_bypass | untested | - | 测认证 |",
+            "| 1 | t | 80 | http | /a | GET | auth_bypass | confirmed | evidence/src/a | - |",
+        )
+        graph = {
+            "schema_version": 1,
+            "conditions": {
+                "http_confirmed": {
+                    "source": "plan", "table": "asset_baseline",
+                    "test": "any_http_port",
+                },
+            },
+            "actions": [{
+                "id": "dir_bruteforce", "label": "目录爆破",
+                "requires": ["http_confirmed"], "emits": ["endpoint_found"],
+                "expand": "per_port", "service_filter": "http",
+                "parallel_group": "per_port", "priority": 2,
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=plan)
+            result = ready_frontier.compute(graph, work)
+        targets = [item["target"] for item in result["ready"]]
+        self.assertEqual(targets, ["80"])
+
     def test_format_text_shows_groups(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)

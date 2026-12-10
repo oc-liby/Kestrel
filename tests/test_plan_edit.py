@@ -110,6 +110,10 @@ class PlanEditTest(unittest.TestCase):
             self.assertIn("| 3 | c | x | PASS |\r\n", new_text)
             self.assertNotIn("\n", new_text.replace("\r\n", ""))
 
+    def test_multiline_row_rejected(self):
+        with self.assertRaises(ValueError):
+            plan_edit.validate_row("| 3 | x\n| 99 | y |")
+
     def test_plan_edit_reads_contract_sections(self):
         contract = plan_edit.load_contract()
         plan_edit.validate_section("## 结束检查", contract)
