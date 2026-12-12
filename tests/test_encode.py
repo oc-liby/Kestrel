@@ -7,8 +7,6 @@
 """
 
 import base64
-import contextlib
-import io
 import subprocess
 import sys
 import unittest

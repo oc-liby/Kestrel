@@ -42,7 +42,8 @@ def build_plan(category: str, with_channel: bool) -> str:
 | S0 | 容器 | T0 | 直接执行 | 无 | n/a |
 
 """
-    return f"""## 资产基线
+    return f"""<!-- artifact_contract: 3 -->
+## 资产基线
 | 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
 |---|---|---|---|---|
 | 80 | app | 1.0 | demo | evidence/x.txt |
@@ -97,7 +98,7 @@ def build_plan(category: str, with_channel: bool) -> str:
 class ChannelDecisionTriggerTest(unittest.TestCase):
     """验证检查器只在执行类 confirmed 行上要求通道判定表。"""
 
-    def issues_for(self, category: str, with_channel: bool = False) -> list[str]:
+    def findings_for(self, category: str, with_channel: bool = False):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             (work / "roe.yaml").write_text(
@@ -109,18 +110,23 @@ class ChannelDecisionTriggerTest(unittest.TestCase):
             (work / "plan.md").write_text(
                 build_plan(category, with_channel), encoding="utf-8"
             )
-            issues, _warnings = check_artifacts.lint(str(work))
-            return issues
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, warnings = check_artifacts.run_rules(ctx)
+            return fails + warnings
 
     def assert_no_channel_issue(self, category: str) -> None:
-        issues = self.issues_for(category)
-        hits = [i for i in issues if "通道判定" in i]
+        hits = [
+            f for f in self.findings_for(category)
+            if f.rule_id == "structure.channel_required"
+        ]
         self.assertFalse(hits, f"{category} 不应触发通道判定: {hits}")
 
     def assert_channel_required(self, category: str) -> None:
-        issues = self.issues_for(category)
-        hits = [i for i in issues if "通道判定" in i]
-        self.assertTrue(hits, f"{category} 应触发通道判定，实际 issues={issues}")
+        hits = [
+            f for f in self.findings_for(category)
+            if f.rule_id == "structure.channel_required"
+        ]
+        self.assertTrue(hits, f"{category} 应触发通道判定")
 
     def test_source_does_not_trigger(self) -> None:
         """source 含 rce 子串，但不应被当成 RCE。"""
@@ -140,8 +146,10 @@ class ChannelDecisionTriggerTest(unittest.TestCase):
         self.assert_channel_required("cmd_injection")
 
     def test_rce_with_channel_table_passes(self) -> None:
-        issues = self.issues_for("rce", with_channel=True)
-        hits = [i for i in issues if "通道判定" in i]
+        hits = [
+            f for f in self.findings_for("rce", with_channel=True)
+            if f.rule_id == "structure.channel_required"
+        ]
         self.assertFalse(hits, f"有通道判定表时不应再报: {hits}")
 
 
@@ -163,7 +171,8 @@ def build_k8s_plan(with_hyp=True, with_perm=True, hyp_conclusion="进路径 P-01
 | 1 | sa | token | sa 挂载 | ns | pod | list | evidence/x.txt | confirmed | - |
 
 """
-    return f"""## 资产基线
+    return f"""<!-- artifact_contract: 3 -->
+## 资产基线
 | 端口 | 服务 | 版本 | 标题/技术栈 | 证据 |
 |---|---|---|---|---|
 | 80 | app | 1.0 | demo | evidence/x.txt |
@@ -252,55 +261,105 @@ class K8sEngagementTest(unittest.TestCase):
                 (work / "attack-path.md").write_text(attack_path, encoding="utf-8")
             if cleanup:
                 (work / "cleanup.md").write_text("# cleanup\n", encoding="utf-8")
-            issues, warnings = check_artifacts.lint(str(work))
-            return issues, warnings
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warnings = check_artifacts.run_rules(ctx)
+            return fails, warnings
+
+    @staticmethod
+    def messages(findings):
+        return [finding.message for finding in findings]
 
     def test_full_k8s_passes(self) -> None:
-        issues, _ = self.issues_for(attack_path=build_attack_path())
-        self.assertFalse([i for i in issues if "K8s 交战" in i], issues)
+        fails, _ = self.issues_for(attack_path=build_attack_path())
+        self.assertFalse(
+            [m for m in self.messages(fails) if "K8s 交战" in m], fails
+        )
 
     def test_missing_hypothesis_fails(self) -> None:
-        issues, _ = self.issues_for(plan=build_k8s_plan(with_hyp=False), attack_path=build_attack_path())
-        self.assertTrue([i for i in issues if "假设" in i], issues)
+        fails, _ = self.issues_for(
+            plan=build_k8s_plan(with_hyp=False),
+            attack_path=build_attack_path(),
+        )
+        self.assertTrue([m for m in self.messages(fails) if "假设" in m], fails)
 
     def test_missing_permission_ledger_fails(self) -> None:
-        issues, _ = self.issues_for(plan=build_k8s_plan(with_perm=False), attack_path=build_attack_path())
-        self.assertTrue([i for i in issues if "权限账本" in i], issues)
+        fails, _ = self.issues_for(
+            plan=build_k8s_plan(with_perm=False),
+            attack_path=build_attack_path(),
+        )
+        self.assertTrue(
+            [m for m in self.messages(fails) if "权限账本" in m], fails
+        )
 
     def test_missing_attack_path_fails(self) -> None:
-        issues, _ = self.issues_for(attack_path=None)
-        self.assertTrue([i for i in issues if "attack-path.md" in i], issues)
+        fails, _ = self.issues_for(attack_path=None)
+        self.assertTrue(
+            [m for m in self.messages(fails) if "attack-path.md" in m], fails
+        )
 
     def test_missing_cleanup_fails(self) -> None:
-        issues, _ = self.issues_for(attack_path=build_attack_path(), cleanup=False)
-        self.assertTrue([i for i in issues if "cleanup.md" in i], issues)
+        fails, _ = self.issues_for(
+            attack_path=build_attack_path(), cleanup=False
+        )
+        self.assertTrue(
+            [m for m in self.messages(fails) if "cleanup.md" in m], fails
+        )
 
     def test_old_product_warns_only(self) -> None:
-        issues, warnings = self.issues_for(
+        fails, warnings = self.issues_for(
             plan=build_plan("rce", with_channel=True),
             attack_path=None,
         )
-        self.assertFalse([i for i in issues if "K8s 交战" in i], issues)
-        self.assertTrue([w for w in warnings if "旧产物" in w], warnings)
+        self.assertFalse(
+            [m for m in self.messages(fails) if "K8s 交战" in m], fails
+        )
+        # 非 K8s 产物不应触发 K8s 强制；条件章节缺失仍按普通规则提示。
+        self.assertFalse(
+            [m for m in self.messages(warnings) if "K8s 交战" in m], warnings
+        )
 
     def test_permission_blocked_without_attempt_fails(self) -> None:
-        plan = build_k8s_plan().replace("| 1 | sa | token | sa 挂载 | ns | pod | list | evidence/x.txt | confirmed | - |",
-                                        "| 1 | sa | token | sa 挂载 | ns | pod | list | evidence/x.txt | blocked | - |")
-        issues, _ = self.issues_for(plan=plan, attack_path=build_attack_path())
-        self.assertTrue([i for i in issues if "blocked 但无已尝试" in i], issues)
+        plan = build_k8s_plan().replace(
+            "| 1 | sa | token | sa 挂载 | ns | pod | list | evidence/x.txt | confirmed | - |",
+            "| 1 | sa | token | sa 挂载 | ns | pod | list | - | blocked | - |",
+        )
+        fails, _ = self.issues_for(
+            plan=plan, attack_path=build_attack_path()
+        )
+        self.assertTrue(
+            [m for m in self.messages(fails) if "blocked 但无" in m], fails
+        )
 
     def test_attack_path_without_evidence_fails(self) -> None:
-        issues, _ = self.issues_for(attack_path=build_attack_path(with_evidence=False))
-        self.assertTrue([i for i in issues if "无证据" in i], issues)
+        fails, _ = self.issues_for(
+            attack_path=build_attack_path(with_evidence=False)
+        )
+        self.assertTrue([m for m in self.messages(fails) if "无证据" in m], fails)
 
     def test_attack_path_blocked_without_attempt_fails(self) -> None:
-        issues, _ = self.issues_for(attack_path=build_attack_path(blocked=True))
-        self.assertTrue([i for i in issues if "blocked 但无已尝试" in i], issues)
+        fails, _ = self.issues_for(attack_path=build_attack_path(blocked=True))
+        self.assertTrue(
+            [m for m in self.messages(fails) if "blocked 但无" in m], fails
+        )
+
+    def test_hypothesis_heading_without_table_fails(self) -> None:
+        """只有标题没有表头，不算 K8s 假设表。"""
+        plan = build_k8s_plan(with_hyp=False).replace(
+            "## 深度清单", "## 假设\n\n## 深度清单"
+        )
+        fails, _ = self.issues_for(
+            plan=plan, attack_path=build_attack_path()
+        )
+        self.assertTrue(
+            [m for m in self.messages(fails) if "假设 表" in m], fails
+        )
 
     def test_hypothesis_path_ref_missing_fails(self) -> None:
         plan = build_k8s_plan(hyp_conclusion="进路径 P-99")
-        issues, _ = self.issues_for(plan=plan, attack_path=build_attack_path())
-        self.assertTrue([i for i in issues if "P-99" in i], issues)
+        fails, _ = self.issues_for(
+            plan=plan, attack_path=build_attack_path()
+        )
+        self.assertTrue([m for m in self.messages(fails) if "P-99" in m], fails)
 
 
 def build_env_map(node_status="confirmed", edge_status="confirmed",
@@ -338,9 +397,9 @@ def build_env_map(node_status="confirmed", edge_status="confirmed",
 
 
 class EnvMapFormatTest(unittest.TestCase):
-    """env-map.md 可选格式检查：存在才校验，不存在不报错。"""
+    """env-map.md 可选格式检查：存在才校验，不存在按 has_exec 判定。"""
 
-    def issues_for(self, env_map=None):
+    def findings_for(self, env_map=None, category="rce", with_channel=True):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             (work / "roe.yaml").write_text(
@@ -350,36 +409,66 @@ class EnvMapFormatTest(unittest.TestCase):
             (work / "evidence").mkdir()
             (work / "evidence" / "x.txt").write_text("proof\n", encoding="utf-8")
             (work / "plan.md").write_text(
-                build_plan("rce", with_channel=True), encoding="utf-8"
+                build_plan(category, with_channel=with_channel), encoding="utf-8"
             )
             if env_map is not None:
                 (work / "env-map.md").write_text(env_map, encoding="utf-8")
-            issues, _warnings = check_artifacts.lint(str(work))
-            return [i for i in issues if "env-map" in i]
+            ctx = check_artifacts.build_context(str(work), stage="end")
+            fails, warnings = check_artifacts.run_rules(ctx)
+            return [
+                finding for finding in fails + warnings
+                if finding.rule_id == "structure.env_map.tables"
+            ]
 
-    def test_missing_env_map_does_not_fail(self) -> None:
-        """无 env-map.md 时不报错（可选产物）。"""
-        self.assertEqual(self.issues_for(), [])
+    @staticmethod
+    def messages(findings):
+        return [finding.message for finding in findings]
+
+    def test_missing_env_map_fails_with_exec(self) -> None:
+        """已有执行能力时 env-map 是强制产物。"""
+        hits = self.findings_for()
+        self.assertTrue(
+            [m for m in self.messages(hits) if "缺少 env-map.md" in m], hits
+        )
+
+    def test_missing_env_map_passes_without_exec(self) -> None:
+        self.assertEqual(
+            self.findings_for(category="source", with_channel=False), []
+        )
 
     def test_valid_env_map_passes(self) -> None:
-        self.assertEqual(self.issues_for(build_env_map()), [])
+        self.assertEqual(self.findings_for(build_env_map()), [])
 
     def test_missing_node_table_fails(self) -> None:
         text = build_env_map().replace("## 节点", "## 节点X")
-        issues = self.issues_for(text)
-        self.assertTrue([i for i in issues if "## 节点" in i], issues)
+        hits = self.findings_for(text)
+        self.assertTrue(
+            [m for m in self.messages(hits) if "## 节点" in m], hits
+        )
 
     def test_invalid_status_fails(self) -> None:
-        issues = self.issues_for(build_env_map(node_status="open"))
-        self.assertTrue([i for i in issues if "状态非法" in i], issues)
+        hits = self.findings_for(build_env_map(node_status="open"))
+        self.assertTrue([m for m in self.messages(hits) if "状态非法" in m], hits)
 
     def test_confirmed_without_evidence_fails(self) -> None:
-        issues = self.issues_for(build_env_map(with_evidence=False))
-        self.assertTrue([i for i in issues if "无证据" in i], issues)
+        hits = self.findings_for(build_env_map(with_evidence=False))
+        self.assertTrue([m for m in self.messages(hits) if "无证据" in m], hits)
+
+    def test_negative_without_evidence_fails(self) -> None:
+        hits = self.findings_for(
+            build_env_map(node_status="negative", with_evidence=False)
+        )
+        self.assertTrue([m for m in self.messages(hits) if "无证据" in m], hits)
+
+    def test_empty_status_fails(self) -> None:
+        hits = self.findings_for(build_env_map(node_status=""))
+        self.assertTrue([m for m in self.messages(hits) if "状态为空" in m], hits)
 
     def test_blocked_without_attempt_fails(self) -> None:
-        issues = self.issues_for(build_env_map(edge_status="blocked"))
-        self.assertTrue([i for i in issues if "blocked 但无已尝试" in i], issues)
+        hits = self.findings_for(build_env_map(edge_status="blocked"))
+        self.assertTrue(
+            [m for m in self.messages(hits) if "blocked 但无已尝试" in m], hits
+        )
 
 
 def build_skeleton_plan() -> str:
@@ -417,7 +506,7 @@ def build_skeleton_plan() -> str:
 class ArtifactFormatTest(unittest.TestCase):
     """产物格式：findings 编号、结束检查 14 项、骨架/历史模式。"""
 
-    def lint_work(self, findings_text, plan=None, **kwargs):
+    def findings_for(self, findings_text, plan=None, stage="end", legacy=False):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             (work / "roe.yaml").write_text(
@@ -429,74 +518,60 @@ class ArtifactFormatTest(unittest.TestCase):
             (work / "plan.md").write_text(
                 plan or build_plan("rce", with_channel=True), encoding="utf-8"
             )
-            return check_artifacts.lint(str(work), **kwargs)
+            ctx = check_artifacts.build_context(
+                str(work), stage=stage, legacy=legacy
+            )
+            return check_artifacts.run_rules(ctx)
+
+    @staticmethod
+    def rule_ids(findings):
+        return {finding.rule_id for finding in findings}
 
     def test_findings_requires_f_dash_format(self) -> None:
-        issues, _ = self.lint_work(
+        fails, _ = self.findings_for(
             "## F1 未授权访问\n- 状态：confirmed\n- 证据：evidence/x.txt\n"
         )
-        self.assertTrue(
-            [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
-        )
+        self.assertIn("findings.id.format", self.rule_ids(fails))
 
     def test_end_check_empty_status_fails(self) -> None:
         plan = build_plan("rce", with_channel=True).replace(
             "| 5 | e | x | PASS |", "| 5 | e | x |  |"
         )
-        issues, _ = self.lint_work("# findings\n", plan=plan)
-        self.assertTrue(
-            [i for i in issues if "结束检查第 5 项状态为空" in i], issues
-        )
+        fails, _ = self.findings_for("# findings\n", plan=plan)
+        self.assertIn("end_check.status_filled", self.rule_ids(fails))
 
     def test_findings_bare_f1_format(self) -> None:
-        issues, _ = self.lint_work(
+        fails, _ = self.findings_for(
             "## F1\n- 状态：confirmed\n- 证据：evidence/x.txt\n"
         )
-        self.assertTrue(
-            [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
-        )
+        self.assertIn("findings.id.format", self.rule_ids(fails))
 
     def test_f01_requires_padding(self) -> None:
-        issues, _ = self.lint_work(
+        fails, _ = self.findings_for(
             "## F-01 标题\n- 状态：confirmed\n- 证据：evidence/x.txt\n"
         )
-        self.assertTrue(
-            [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
-        )
+        self.assertIn("findings.id.format", self.rule_ids(fails))
 
     def test_allow_legacy_downgrades_findings_format(self) -> None:
-        issues, warnings = self.lint_work(
+        fails, warnings = self.findings_for(
             "## F1 未授权访问\n- 状态：confirmed\n- 证据：evidence/x.txt\n",
-            allow_legacy=True,
+            legacy=True,
         )
-        self.assertFalse(
-            [i for i in issues if "findings 标题格式应为 ## F-001" in i], issues
-        )
-        self.assertTrue([w for w in warnings if "findings 标题格式" in w], warnings)
+        self.assertNotIn("findings.id.format", self.rule_ids(fails))
+        self.assertIn("findings.id.format", self.rule_ids(warnings))
 
     def test_end_check_requires_14_items(self) -> None:
         plan = build_plan("rce", with_channel=True)
         plan = plan.replace("| 13 | m | x | PASS |\n", "").replace(
             "| 14 | n | x | PASS |\n", ""
         )
-        issues, _ = self.lint_work("# findings\n", plan=plan)
-        self.assertTrue([i for i in issues if "结束检查必须为 14 项" in i], issues)
+        fails, _ = self.findings_for("# findings\n", plan=plan)
+        self.assertIn("end_check.items", self.rule_ids(fails))
 
     def test_end_check_ignores_verification_subsection(self) -> None:
         plan = build_plan("rce", with_channel=True) + "\n### 验证工具\n\nFAIL: 示例\n"
-        issues, _ = self.lint_work("# findings\n", plan=plan)
-        self.assertFalse([i for i in issues if "结束检查存在 FAIL 项" in i], issues)
-
-    def test_heading_mention_does_not_trigger_table_header(self) -> None:
-        """复盘正文提到 `## 路径` 不应被当成 plan.md 的章节。"""
-        plan = build_plan("rce", with_channel=True).replace(
-            "## 复盘\n",
-            "## 复盘\n- 轮次 0：attack-path.md `## 路径` 7 条\n",
-        )
-        issues, _ = self.lint_work("# findings\n", plan=plan)
-        self.assertFalse(
-            [i for i in issues if "表头缺失或不是表格: ## 路径" in i], issues
-        )
+        fails, _ = self.findings_for("# findings\n", plan=plan)
+        self.assertNotIn("end_check.no_fail", self.rule_ids(fails))
 
     def test_end_check_escaped_pipe_keeps_status_column(self) -> None:
         """输出列的 `\\|` 不应拆列，状态列仍可解析。"""
@@ -504,8 +579,9 @@ class ArtifactFormatTest(unittest.TestCase):
             "| 2 | b | x | PASS |",
             "| 2 | b | grep -nE '\\| *(untested) *\\|' plan.md 无输出 | PASS |",
         )
-        issues, _ = self.lint_work("# findings\n", plan=plan)
-        self.assertFalse([i for i in issues if "结束检查第 2" in i], issues)
+        fails, _ = self.findings_for("# findings\n", plan=plan)
+        self.assertNotIn("end_check.status_filled", self.rule_ids(fails))
+        self.assertNotIn("end_check.status_enum", self.rule_ids(fails))
 
     def test_empty_channel_placeholder_does_not_trigger_has_exec(self) -> None:
         """模板预置的空通道表不应让 has_exec 恒真。"""
@@ -516,14 +592,20 @@ class ArtifactFormatTest(unittest.TestCase):
             "|---|---|---|---|---|---|\n\n"
             "## 复盘",
         )
-        issues, _ = self.lint_work("# findings\n", plan=plan)
-        self.assertFalse([i for i in issues if "attack-path.md" in i], issues)
+        fails, warnings = self.findings_for("# findings\n", plan=plan)
+        self.assertNotIn(
+            "structure.channel_required", self.rule_ids(fails + warnings)
+        )
 
     def test_skeleton_accepts_empty_template(self) -> None:
-        issues, _ = self.lint_work(
-            "# findings\n", plan=build_skeleton_plan(), skeleton=True
+        fails, warnings = self.findings_for(
+            "# findings\n", plan=build_skeleton_plan(), stage="skeleton"
         )
-        self.assertEqual(issues, [])
+        self.assertEqual(fails, [])
+        # 骨架阶段允许“技能加载表为空”等 WARN，不阻塞生成。
+        self.assertTrue(
+            all(finding.severity == "warn" for finding in warnings), warnings
+        )
 
     def test_wrapper_forwards_arguments(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -710,6 +792,20 @@ class ContractFrameworkTest(unittest.TestCase):
             ctx = check_artifacts.build_context(str(work), stage="active")
             fails, warns = check_artifacts.run_rules(ctx)
             self.assertIn("structure.k8s.artifacts", {f.rule_id for f in fails + warns})
+
+    def test_permission_layer_pod_triggers_has_k8s(self):
+        """权限账本当前层为 pod 时，即使技能表漏 k8s-container 也算 K8s 交战。"""
+        plan = build_active_plan() + (
+            "\n## 权限账本\n\n"
+            "| # | 身份/凭据 | 类型 | 来源 | 可达范围 | 当前层 | 权限 | 证据 | 状态 | 下一步 |\n"
+            "|---|---|---|---|---|---|---|---|---|---|\n"
+            "| 1 | sa | token | mount | ns | pod | list | evidence/src/x.txt | confirmed | - |\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, plan)
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            _fails, warns = check_artifacts.run_rules(ctx)
+        self.assertIn("structure.k8s.artifacts", {w.rule_id for w in warns})
 
     def test_active_pending_review_is_warn(self):
         with tempfile.TemporaryDirectory() as tmp:

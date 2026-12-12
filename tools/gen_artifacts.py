@@ -82,6 +82,31 @@ def render_schema(contract):
         if table.get("statuses"):
             add("")
             add("状态：%s" % " / ".join("`%s`" % s for s in table["statuses"]))
+        if table.get("evidence_statuses"):
+            add("")
+            add("需要证据的状态：%s"
+                % " / ".join("`%s`" % s for s in table["evidence_statuses"]))
+        if table.get("blocked_markers"):
+            add("")
+            add("blocked 已尝试标记：%s"
+                % "、".join("`%s`" % s for s in table["blocked_markers"]))
+        add("")
+    add("## 类别枚举")
+    add("")
+    add("web_categories：%s" % "、".join(
+        "`%s`" % c for c in contract.get("web_categories") or []))
+    add("")
+    add("ledger_categories：%s" % "、".join(
+        "`%s`" % c for c in contract.get("ledger_categories") or []))
+    add("")
+    aliases = contract.get("category_aliases") or {}
+    if aliases:
+        add("类别别名（写入时自动规范化）：")
+        add("")
+        add("| 旧写法 | 规范类别 |")
+        add("|---|---|")
+        for old, new in sorted(aliases.items()):
+            add("| `%s` | `%s` |" % (old, new))
         add("")
     add("## `findings.md`")
     add("")

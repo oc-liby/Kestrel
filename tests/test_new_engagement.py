@@ -32,8 +32,10 @@ class NewEngagementTest(unittest.TestCase):
                 "https://example.com:8443/a/b", Path(tmp)
             )
             self.assertEqual(work, Path(tmp) / "Work" / "OC-example.com")
-            for name in ("roe.yaml", "plan.md", "findings.md", "workbench.md"):
+            for name in ("roe.yaml", "plan.md", "findings.md"):
                 self.assertTrue((work / name).is_file(), name)
+            # workbench 是按需派生视图，不在骨架里预创建。
+            self.assertFalse((work / "workbench.md").exists())
             for name in ("scripts", "src", "tokens"):
                 self.assertTrue((work / "evidence" / name).is_dir(), name)
             # 空事件流会与「无流」混淆；骨架不预创建 ledger.jsonl。

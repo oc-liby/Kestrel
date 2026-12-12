@@ -30,25 +30,6 @@ class GenRouterTest(unittest.TestCase):
     def test_entry_has_no_preamble(self):
         self.assertIsNone(gen_router.gen_preamble("pentest-flow"))
 
-    def test_minimal_set_rejects_unknown_skill(self):
-        with self.assertRaises(SystemExit):
-            gen_router.validate_minimal_set(
-                {"minimal_set": [{"signal": "x", "load": ["no-such-skill"]}]},
-                {"recon": {}},
-            )
-
-    def test_minimal_set_rejects_incomplete_item(self):
-        with self.assertRaises(SystemExit):
-            gen_router.validate_minimal_set(
-                {"minimal_set": [{"signal": "x"}]}, {"recon": {}}
-            )
-
-    def test_minimal_set_accepts_known_skills(self):
-        gen_router.validate_minimal_set(
-            {"minimal_set": [{"signal": "x", "load": ["recon"]}]},
-            {"recon": {}},
-        )
-
     def test_closure_adds_requires_default(self):
         skills = {
             "pentest-flow": {"metadata": {"requires": []}},
@@ -126,22 +107,15 @@ class GenRouterTest(unittest.TestCase):
             ["asset_baseline", "deep_checklist"],
         )
 
-    def test_minimal_set_outside_closure_raises(self):
-        routing = {
-            "entry": "pentest-flow",
-            "closure_seeds": [
-                {"key": "web", "signal": "S", "load": ["recon"]},
-            ],
-            "minimal_set": [{"signal": "S", "load": ["other"]}],
-        }
-        skills = {
-            "pentest-flow": {"metadata": {"requires": []}},
-            "recon": {"metadata": {"requires": ["pentest-flow"]}},
-            "other": {"metadata": {"requires": ["pentest-flow"]}},
-        }
-        with self.assertRaises(SystemExit):
-            gen_router.validate_minimal_set(routing, skills)
-
+    def test_rapid_checklist_requires_only_entry(self):
+        """references_skills 不再被当作加载前置。"""
+        data = json.loads(
+            (ROOT / "skills/pentest-flow/references/routing.generated.json")
+            .read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            data["skills"]["rapid-checklist"]["requires"], ["pentest-flow"]
+        )
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

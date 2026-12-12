@@ -148,6 +148,21 @@ class ComputeTest(unittest.TestCase):
         self.assertEqual(result["loaded"], ["pentest-flow", "recon"])
         self.assertEqual(result["missing"], ["vuln-discovery", "web-pentest"])
 
+    def test_nonempty_stream_without_skill_load_is_authoritative(self):
+        """有事件流但没有 skill_load 时，不回退可手改的技能表。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "evidence").mkdir()
+            (work / "evidence" / "ledger.jsonl").write_text(
+                json.dumps({"v": 1, "seq": 1, "kind": "row", "row": "#1"}) + "\n",
+                encoding="utf-8",
+            )
+            result = skill_gap.compute(ROUTING, work, signal="web")
+        self.assertEqual(result["loaded"], [])
+        self.assertEqual(
+            result["missing"], ["recon", "vuln-discovery", "web-pentest"]
+        )
+
     def test_broken_stream_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)

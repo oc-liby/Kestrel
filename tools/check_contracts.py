@@ -16,6 +16,7 @@ except ImportError:
     sys.exit("需要 PyYAML：pip install pyyaml（仅开发/CI 依赖）")
 
 from _artifact_ids import ARTIFACT_IDS  # noqa: E402
+from skill_meta import parse_frontmatter_text  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
@@ -28,13 +29,7 @@ RISK_ENUM = {"none", "low", "medium", "high"}
 def parse_frontmatter(path):
     """返回 (frontmatter dict | None, 错误信息 | None)。"""
     text = path.read_text(encoding="utf-8")
-    m = re.match(r"(?s)^---\n(.*?)\n---\n", text)
-    if not m:
-        return None, "无 frontmatter"
-    try:
-        return yaml.safe_load(m.group(1)) or {}, None
-    except yaml.YAMLError as e:
-        return None, "frontmatter 解析失败: %s" % str(e)[:120]
+    return parse_frontmatter_text(text)
 
 
 def collect():
@@ -166,7 +161,7 @@ def check_data_graph(metas, lenient=False):
 def _requires_closure(names, metas, entry):
     """沿 requires 求闭包（依赖序，排除 entry）。
 
-    存在性与环由 check_graph 负责；这里只用于闭包非空与 minimal_set 校验。
+    存在性与环由 check_graph 负责；这里只用于闭包非空校验。
     """
     result, seen = [], set()
 
@@ -193,14 +188,12 @@ def check_data_producers(routing, metas, issues):
 
 
 def check_closure_seeds(routing, metas, issues):
-    """校验 closure_seeds（key 唯一、技能存在、闭包非空）
-    与 minimal_set（加载集合必须落在对应信号的闭包内）。"""
+    """校验 closure_seeds：key 唯一、技能存在、闭包非空。"""
     entry = next(
         (n for n, v in metas.items()
          if (v.get("meta") or {}).get("entry") is True), None
     )
     seen = set()
-    seeds_by_signal = {}
     for item in routing.get("closure_seeds") or []:
         key = item.get("key")
         if not key:
@@ -218,22 +211,6 @@ def check_closure_seeds(routing, metas, issues):
         names = _requires_closure(load, metas, entry)
         if not names:
             issues.append("closure_seeds[%s] 闭包为空" % key)
-        if item.get("signal"):
-            allowed = set(names)
-            if entry:
-                allowed.add(entry)
-            seeds_by_signal[item["signal"]] = allowed
-
-    for item in routing.get("minimal_set") or []:
-        allowed = seeds_by_signal.get(item.get("signal"))
-        if allowed is None:
-            continue
-        extra = set(item.get("load") or []) - allowed
-        if extra:
-            issues.append(
-                "minimal_set[%s] 不在闭包内: %s"
-                % (item.get("signal"), ", ".join(sorted(extra)))
-            )
 
 
 def load_ledger_categories():

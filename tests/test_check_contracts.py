@@ -189,25 +189,6 @@ class DataGraphTest(unittest.TestCase):
         )
         self.assertTrue([i for i in issues if "闭包为空" in i], issues)
 
-    def test_minimal_set_outside_closure_reported(self):
-        metas = {
-            "pentest-flow": {"meta": {"entry": True}, "requires": []},
-            "recon": {"meta": {"entry": False}, "requires": ["pentest-flow"]},
-            "other": {"meta": {"entry": False}, "requires": ["pentest-flow"]},
-        }
-        issues = []
-        cc.check_closure_seeds(
-            {
-                "closure_seeds": [
-                    {"key": "web", "signal": "S", "load": ["recon"]},
-                ],
-                "minimal_set": [{"signal": "S", "load": ["other"]}],
-            },
-            metas,
-            issues,
-        )
-        self.assertTrue([i for i in issues if "不在闭包内" in i], issues)
-
 
 class GraphCycleTest(unittest.TestCase):
     def test_requires_cycle_fails(self):

@@ -50,6 +50,13 @@ class GenArtifactsTest(unittest.TestCase):
             for status in table.get("statuses", []):
                 self.assertIn(status, text)
         self.assertIn("artifact_contract: 3", text)
+        # 类别枚举/别名必须出现在只读摘要里，否则只读 schema 的 agent
+        # 拿不到检查器实际使用的写入枚举。
+        self.assertIn("## 类别枚举", text)
+        for category in self.contract["web_categories"]:
+            self.assertIn("`%s`" % category, text)
+        for old, new in self.contract["category_aliases"].items():
+            self.assertIn("| `%s` | `%s` |" % (old, new), text)
 
     def test_check_detects_tampering(self):
         path = self.root / gen_artifacts.SCHEMA_MD

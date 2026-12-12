@@ -18,6 +18,7 @@ except ImportError:
     sys.exit("需要 PyYAML：pip install pyyaml（仅开发/CI 依赖）")
 
 from _artifact_ids import ARTIFACT_IDS  # noqa: E402
+from skill_meta import read_frontmatter as _read_frontmatter  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
@@ -30,11 +31,10 @@ END_GATES = "<!-- END GENERATED GATES -->"
 
 
 def read_frontmatter(path):
-    text = path.read_text(encoding="utf-8")
-    m = re.match(r"(?s)^---\n(.*?)\n---\n", text)
-    if not m:
-        raise SystemExit("缺少 frontmatter: %s" % path)
-    return yaml.safe_load(m.group(1)) or {}
+    try:
+        return _read_frontmatter(path)
+    except ValueError as exc:
+        raise SystemExit("%s: %s" % (path, exc))
 
 
 def load_skills():
@@ -179,35 +179,7 @@ def validate_category_skills(routing, skills):
             raise SystemExit("category_skills[%s] 技能不存在: %s" % (category, skill))
 
 
-def validate_minimal_set(routing, skills):
-    """校验 minimal_set 结构与技能名，并确保加载集合落在对应闭包内。"""
-    entry = routing.get("entry")
-    seeds = {
-        item.get("signal"): item
-        for item in routing.get("closure_seeds") or []
-        if item.get("signal")
-    }
-    for item in routing.get("minimal_set") or []:
-        if not item.get("signal") or not item.get("load"):
-            raise SystemExit("minimal_set 条目缺 signal/load")
-        for name in item["load"]:
-            if name not in skills:
-                raise SystemExit("minimal_set 技能不存在: %s" % name)
-        seed = seeds.get(item["signal"])
-        if seed:
-            allowed = set(closure(seed.get("load") or [], skills, entry))
-            if entry:
-                allowed.add(entry)
-            extra = set(item["load"]) - allowed
-            if extra:
-                raise SystemExit(
-                    "minimal_set[%s] 不在闭包内: %s"
-                    % (item["signal"], ", ".join(sorted(extra)))
-                )
-
-
 def gen_routing_md(skills, routing, costs=None):
-    validate_minimal_set(routing, skills)
     validate_data_fields(skills)
     validate_category_skills(routing, skills)
     mandatory = routing["mandatory"]
@@ -254,37 +226,22 @@ def gen_routing_md(skills, routing, costs=None):
         signal = "；".join(trig)
         lines.append("| %s | `%s` |" % (signal, name))
 
-    minimal = routing.get("minimal_set") or []
-    if minimal:
-        lines += [
-            "",
-            "## 最小加载集（信号命中时新增，避免顺手多加载）",
-            "",
-            "> 强制门禁仍需满足；本表只列该信号下建议新增的最小集合，已加载的直接复用。均含 `pentest-flow`。",
-            "",
-            "| 信号 | 加载 |",
-            "|---|---|",
-        ]
-        for item in minimal:
-            load = " → ".join("`%s`" % name for name in item["load"])
-            lines.append("| %s | %s |" % (item["signal"], load))
-
     lines += gen_closure_md(skills, routing, costs, entry)
-
     lines += [
         "",
         "## 技能清单（%d）" % len(skills),
         "",
-        "| 技能 | 版本 | 前置 | 阶段 | SKILL.md（行 / ~tok） |",
-        "|---|---|---|---|---|",
+        "| 技能 | 版本 | 前置 | 引用白名单 | 阶段 | SKILL.md（行 / ~tok） |",
+        "|---|---|---|---|---|---|",
     ]
     ordered = [entry] + [n for n in mandatory if n != entry] + rest
     for name in ordered:
         meta = skills[name].get("metadata", {})
         req = ", ".join(meta.get("requires") or []) or "—"
+        refs = ", ".join(meta.get("references_skills") or []) or "—"
         cost = costs.get(name, (0, 0))
-        lines.append("| %s | %s | %s | %s | %d / ~%d |"
-                     % (name, meta.get("version", "?"), req,
+        lines.append("| %s | %s | %s | %s | %s | %d / ~%d |"
+                     % (name, meta.get("version", "?"), req, refs,
                         meta.get("phase", "?"), cost[0], cost[1]))
     lines.append("")
     return "\n".join(lines)

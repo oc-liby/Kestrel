@@ -594,6 +594,30 @@ class MainTest(unittest.TestCase):
             )
         )
 
+    def test_shell_detection_uses_word_boundary(self):
+        """source 含 rce 子串不算 shell；deserialization 是执行类。"""
+        source_plan = (
+            "## 攻击面账本\n\n"
+            "| # | 类别 | 状态 |\n|---|---|---|\n"
+            "| 1 | source | confirmed |\n"
+        )
+        deser_plan = (
+            "## 攻击面账本\n\n"
+            "| # | 类别 | 状态 |\n|---|---|---|\n"
+            "| 1 | deserialization | confirmed |\n"
+        )
+        self.assertFalse(ready_frontier.any_confirmed_exec({"plan": source_plan}))
+        self.assertTrue(ready_frontier.any_confirmed_exec({"plan": deser_plan}))
+
+    def test_shell_findings_negation_not_counted(self):
+        findings = (
+            "## F-001 未获得 shell — confirmed\n"
+            "- 已尝试 RCE，但未成功\n"
+        )
+        self.assertFalse(
+            ready_frontier.any_confirmed_exec({"plan": "", "findings": findings})
+        )
+
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)
@@ -617,6 +641,25 @@ class MainTest(unittest.TestCase):
             work = make_work(tmp)
             code, _ = self.run_main(["--work", str(work)], graph=graph)
         self.assertEqual(code, 1)
+
+    def test_confirm_end_unlocks_manual_action(self):
+        graph = {
+            "schema_version": 1,
+            "conditions": {"user_confirmed_end": {"source": "plan", "test": "manual"}},
+            "actions": [{
+                "id": "cleanup", "label": "清理", "requires": ["user_confirmed_end"],
+                "emits": [], "expand": "global", "parallel_group": "none",
+                "priority": 9,
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, output = self.run_main(
+                ["--work", str(work), "--confirm-end", "--json"], graph=graph
+            )
+        self.assertEqual(code, 0)
+        data = json.loads(output)
+        self.assertEqual([item["action"] for item in data["ready"]], ["cleanup"])
 
     def test_missing_plan_exit_two(self):
         with tempfile.TemporaryDirectory() as tmp:

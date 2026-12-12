@@ -1,28 +1,11 @@
 schema_version: 1
 entry: pentest-flow
 
-# 所有非 entry 技能的默认前置（技能自身 requires 可覆盖）
-default_requires: [pentest-flow]
-
 # 强制门禁：triggers 命中时必须出现在 plan.md 的「技能加载」表
 mandatory: [recon, web-pentest, vuln-discovery, cve-triage, ai-mcp-security, exploitation, post-exploitation, intranet-pentest-advanced, k8s-container]
 
 # 阶段顺序：生成表按此排序；未列出的阶段排在最后，按 id 字典序
 phase_order: [recon, vuln-discovery, exploitation, post-exploitation, reporting, cross-cutting]
-
-# 最小加载集：信号命中时建议新增的最小技能集合（已加载的直接复用）。
-# 强制门禁仍需满足；本表只用于避免「顺手多加载」。均含 pentest-flow。
-minimal_set:
-  - signal: "Web 目标（HTTP/HTTPS 响应）"
-    load: [recon, web-pentest, vuln-discovery]
-  - signal: "拿到 exec/shell"
-    load: [post-exploitation]
-  - signal: "AI/Agent/MCP 端点"
-    load: [ai-mcp-security]
-  - signal: "内网/域/SMB/WinRM"
-    load: [intranet-pentest-advanced]
-  - signal: "K8s 迹象"
-    load: [k8s-container]
 
 # 闭包种子：信号 → 技能（权威集合；生成器只补 requires 默认前置，不反向推导数据边）
 closure_seeds:
@@ -92,19 +75,6 @@ category_skills:
   intranet: intranet-pentest-advanced
   cloud: intranet-pentest-advanced
   other: null
-
-# 分类提示（只用于阅读与生成分组，不重复 triggers 文本）
-groups:
-  recon: [recon, osint-recon]
-  web: [web-pentest, web-security-advanced, waf-bypass]
-  tls: [tls-attacks]
-  vuln: [vuln-discovery, cve-triage, exploitation]
-  post: [post-exploitation, intranet-pentest-advanced, redteam-playbooks]
-  ai: [ai-mcp-security]
-  ctf: [ctf-web, ctf-crypto, ctf-misc]
-  client: [android-pentest, client-reverse, crypto-toolkit]
-  support: [pentest-tools, rapid-checklist, secknowledge-skill, hackerone, reporting]
-  k8s: [k8s-container]
 
 output:
   file: skills/pentest-flow/references/routing.generated.md

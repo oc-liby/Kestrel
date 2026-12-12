@@ -143,6 +143,13 @@ class ImportTest(unittest.TestCase):
             self.assertEqual([item["port"] for item in kept], ["8080"])
             rows = import_scan.build_rows(kept, max_id + 1)
             self.assertIn("| 2 | 10.0.0.5 | 8080 |", rows[0])
+            # 预览与账本同为 13 列，避免预览/入账两套口径。
+            self.assertEqual(len(rows[0].strip("|").split("|")), 13)
+
+    def test_cell_escape_is_idempotent(self):
+        once = import_scan._cell("a|b")
+        self.assertEqual(once, "a\\|b")
+        self.assertEqual(import_scan._cell(once), once)
 
     def test_append_entries_writes_events(self):
         with tempfile.TemporaryDirectory() as tmp:

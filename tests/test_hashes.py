@@ -46,6 +46,29 @@ class HashTest(unittest.TestCase):
     def test_no_hash_is_ok(self):
         self.assertEqual(ca.verify_hashes(str(self.work)), [])
 
+    def test_stamp_rejects_path_traversal(self):
+        outside = self.work / "outside.txt"
+        outside.write_text("outside\n", encoding="utf-8")
+        (self.work / "findings.md").write_text(
+            "## F-001 test — confirmed\n"
+            "- 证据：evidence/../outside.txt\n- 状态：confirmed\n",
+            encoding="utf-8",
+        )
+        issues = ca.stamp_hashes(str(self.work))
+        self.assertTrue(any("越界" in i for i in issues), issues)
+        text = (self.work / "findings.md").read_text(encoding="utf-8")
+        self.assertNotIn("证据哈希", text)
+
+    def test_verify_rejects_absolute_hash_path(self):
+        digest = "sha256:" + "0" * 64
+        (self.work / "findings.md").write_text(
+            "## F-001 test — confirmed\n"
+            "- 证据哈希：%s（/etc/passwd）\n" % digest,
+            encoding="utf-8",
+        )
+        issues = ca.verify_hashes(str(self.work))
+        self.assertTrue(any("越界" in i for i in issues), issues)
+
     def test_approvals_chain(self):
         body = "### A-001 2026-11-26T10:00:00Z\n\n- 操作：test\n- prev: genesis\n"
         digest = "sha256:" + hashlib.sha256(("genesis" + body).encode("utf-8")).hexdigest()

@@ -987,6 +987,24 @@ class DeliverTest(unittest.TestCase):
             self.assertTrue(ledger.is_frozen(ledger.load_events(work)))
 
 
+class EscapingTest(unittest.TestCase):
+    def test_escape_cell_idempotent(self):
+        once = ledger.escape_cell("nginx|x")
+        self.assertEqual(once, "nginx\\|x")
+        self.assertEqual(ledger.escape_cell(once), once)
+
+    def test_parse_table_keeps_escaped_pipe_in_one_cell(self):
+        text = (
+            "## 攻击面账本\n"
+            "| # | 接口/参数 | 状态 |\n"
+            "|---|---|---|\n"
+            "| 1 | /a\\|b | untested |\n"
+        )
+        header, rows = ledger.parse_table(text, "## 攻击面账本")
+        self.assertEqual(header, ["#", "接口/参数", "状态"])
+        self.assertEqual(rows, [["1", "/a\\|b", "untested"]])
+
+
 class AtomicWriteTest(unittest.TestCase):
     def test_render_failure_rolls_back_event(self):
         """表渲染失败时回滚事件，避免事件已写、表未更新的半状态。"""
