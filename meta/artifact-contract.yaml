@@ -423,6 +423,11 @@ rules:
     detector: ledger_skill_load_order
     stages: [active, end]
     severity: {active: warn, end: fail}
+  - id: ledger.entry.via
+    detector: ledger_entry_via
+    stages: [active, end]
+    severity: {active: warn, end: warn}
+    params: {threshold: 0.8, min_events: 5}
   - id: review.structure
     detector: review_structure
     stages: [end]

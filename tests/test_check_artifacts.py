@@ -1318,6 +1318,16 @@ def mutate(work, rule):
         ]
         _write(work, "evidence/ledger.jsonl",
                "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
+    elif detector == "ledger_entry_via":
+        # 6 条全部由 ledger 直写，kt 占比 0%，触发入口采纳 WARN。
+        events = [
+            {"v": 1, "seq": index, "prev": "" if index == 1 else "x",
+             "kind": "row", "row": "#9", "status": "untested",
+             "skill": "recon", "data": {}, "via": "ledger"}
+            for index in range(1, 7)
+        ]
+        _write(work, "evidence/ledger.jsonl",
+               "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
     elif detector == "findings_evidence_required":
         _write(
             work,
@@ -1966,6 +1976,56 @@ class ConsumesPresentTest(unittest.TestCase):
             )
             messages = self.messages(work)
         self.assertEqual(messages, [])
+
+
+class EntryViaThresholdTest(unittest.TestCase):
+    """入口采纳 WARN 的阈值边界：80% 不报，低于才报。"""
+
+    def ctx_for(self, events):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        work = Path(tmp.name)
+        (work / "evidence" / "src").mkdir(parents=True)
+        (work / "evidence" / "src" / "x.txt").write_text(
+            "proof\n", encoding="utf-8")
+        _write(work, "plan.md", BASE_PLAN)
+        _write(work, "findings.md", BASE_FINDINGS)
+        _write(work, "roe.yaml", BASE_ROE)
+        _write(
+            work, "evidence/ledger.jsonl",
+            "".join(
+                json.dumps(event, ensure_ascii=False) + "\n"
+                for event in events))
+        return check_artifacts.build_context(str(work), stage="end")
+
+    @staticmethod
+    def events(vias):
+        return [
+            {"v": 1, "seq": index, "prev": "", "kind": "row",
+             "row": "#9", "status": "untested", "skill": "recon",
+             "data": {}, "via": via}
+            for index, via in enumerate(vias, 1)
+        ]
+
+    def test_ratio_at_threshold_silent(self):
+        ctx = self.ctx_for(self.events(
+            ["kt", "kt", "kt", "kt", "ledger"]))
+        issues = check_artifacts.detect_ledger_entry_via(
+            ctx, {"threshold": 0.8, "min_events": 5})
+        self.assertEqual(issues, [])
+
+    def test_ratio_below_threshold_warns(self):
+        ctx = self.ctx_for(self.events(
+            ["kt", "ledger", "ledger", "ledger", "ledger"]))
+        issues = check_artifacts.detect_ledger_entry_via(
+            ctx, {"threshold": 0.8, "min_events": 5})
+        self.assertTrue(any("kt 入口占比" in item for item in issues))
+
+    def test_small_sample_silent(self):
+        ctx = self.ctx_for(self.events(["ledger", "ledger"]))
+        issues = check_artifacts.detect_ledger_entry_via(
+            ctx, {"threshold": 0.8, "min_events": 5})
+        self.assertEqual(issues, [])
 
 
 if __name__ == "__main__":
