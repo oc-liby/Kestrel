@@ -194,6 +194,37 @@ class PauseTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(rows[0]["下一步"], "回来测边界")
 
+    def test_pause_releases_wip_slot(self):
+        """暂停行不占 WIP：pause 后可再 start 两行。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            for endpoint in ("/a", "/b", "/c"):
+                add_auth(work, endpoint)
+            self.assertEqual(run(work, "start", "--row", "#1")[0], 0)
+            self.assertEqual(
+                run(work, "pause", "--row", "#1",
+                    "--reason", "切走", "--resume", "回来")[0], 0)
+            self.assertEqual(run(work, "start", "--row", "#2")[0], 0)
+            code, _, err = run(work, "start", "--row", "#3")
+        self.assertEqual(code, 0, err)
+
+    def test_paused_row_must_resume_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "pause", "--row", "#1",
+                "--reason", "切走", "--resume", "回来")
+            code, _, err = run(work, "start", "--row", "#1")
+            self.assertEqual(code, 1)
+            self.assertIn("先 resume", err)
+            code, _, err = run(
+                work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/src/x.txt",
+            )
+            self.assertEqual(code, 1)
+            self.assertIn("已暂停", err)
+
 
 class ResultTest(unittest.TestCase):
     def test_confirmed_requires_evidence(self):
@@ -933,6 +964,46 @@ class AuditTest(unittest.TestCase):
         self.assertIn("ledger.evidence.orphan", out)
 
 
+class DeliverTest(unittest.TestCase):
+    def test_deliver_fails_without_writing_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)  # 仍为 untested，结束审计应 FAIL
+            code, out, _ = run(work, "deliver")
+            report_exists = (work / "evidence" / "ledger-report.md").exists()
+        self.assertEqual(code, 1)
+        self.assertIn("DELIVER FAIL", out)
+        self.assertFalse(report_exists)
+
+    def test_deliver_with_freeze_and_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            with mock.patch.object(ledger, "run_audit", return_value=[]):
+                code, out, _ = run(work, "deliver", "--freeze")
+            report = work / "evidence" / "ledger-report.md"
+            self.assertEqual(code, 0, out)
+            self.assertTrue(report.is_file())
+            self.assertTrue(ledger.is_frozen(ledger.load_events(work)))
+
+
+class AtomicWriteTest(unittest.TestCase):
+    def test_render_failure_rolls_back_event(self):
+        """表渲染失败时回滚事件，避免事件已写、表未更新的半状态。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            path = ledger.event_path(work)
+            before = path.read_text(encoding="utf-8")
+            with mock.patch.object(
+                ledger, "write_plan", side_effect=OSError("boom")
+            ):
+                code, _, err = add_auth(work, endpoint="/rollback")
+            after = path.read_text(encoding="utf-8")
+        self.assertEqual(code, 2, err)
+        self.assertEqual(after, before)
+
+
 class FreezeAndChainTest(unittest.TestCase):
     def test_freeze_blocks_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -955,6 +1026,25 @@ class FreezeAndChainTest(unittest.TestCase):
             code, out, _ = run(work, "audit", "--stage", "end")
         self.assertEqual(code, 1)
         self.assertIn("ledger.freeze.intact", out)
+
+    def test_unfreeze_allows_writes_and_is_audited(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            self.assertEqual(run(work, "freeze")[0], 0)
+            code, out, _ = run(work, "unfreeze", "--reason", "误冻结，继续测试")
+            self.assertEqual(code, 0, out)
+            code, _, err = add_auth(work, endpoint="/after-unfreeze")
+            self.assertEqual(code, 0, err)
+            _code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertIn("ledger.freeze.unfrozen", out)
+
+    def test_unfreeze_requires_frozen_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, _, err = run(work, "unfreeze", "--reason", "noop")
+        self.assertEqual(code, 1)
+        self.assertIn("未冻结", err)
 
     def test_hash_chain_detects_deletion(self):
         with tempfile.TemporaryDirectory() as tmp:
