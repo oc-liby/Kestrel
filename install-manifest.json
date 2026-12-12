@@ -1,0 +1,136 @@
+{
+  "generator": "tools/install_skills.py",
+  "schema_version": 1,
+  "skills": {
+    "ai-mcp-security": {
+      "files": 137,
+      "sha256": "a0ce42d64eead0b1dc72855dfea0e294650003668fcf0358ba5fe1ad45d20704",
+      "version": "0.1.0"
+    },
+    "android-pentest": {
+      "files": 1,
+      "sha256": "5b710bcdbb3576218108a4eebc5f5f0644633a7d2929c947a3926d5b2e6a2d1a",
+      "version": "0.1.0"
+    },
+    "client-reverse": {
+      "files": 12,
+      "sha256": "20544483601b861de323ffc7385b5679145c746c03541983a3ff7dd3be5acf66",
+      "version": "0.1.0"
+    },
+    "crypto-toolkit": {
+      "files": 5,
+      "sha256": "a06ed0821c54e4bc5e90ddbdbc776f5458733394cb400c25226c42620330a589",
+      "version": "0.1.0"
+    },
+    "ctf-crypto": {
+      "files": 1,
+      "sha256": "22fbff85fe054f28f05a23423c8fe902b82aceccae5ca7ea9e22e2723d02b685",
+      "version": "0.1.0"
+    },
+    "ctf-misc": {
+      "files": 6,
+      "sha256": "cee61f10323bb7e6cf133618e19f36ef05157f0482614bf69943f527a55fdba3",
+      "version": "0.1.0"
+    },
+    "ctf-web": {
+      "files": 4,
+      "sha256": "1a9b9842a441118fb148dc06768642d2d14979b70d7272e796589e19ab3278f0",
+      "version": "0.1.0"
+    },
+    "cve-triage": {
+      "files": 2449,
+      "sha256": "7b151c548ba640dadd4b18a5bf40d8e4789b69f15d634393dd0fa55fbbe9db14",
+      "version": "0.1.0"
+    },
+    "exploitation": {
+      "files": 3,
+      "sha256": "d3c542517f3db14f8d722aeafaae52ea03ea43f37b4a07bf0b8715a509b1edfd",
+      "version": "0.1.0"
+    },
+    "hackerone": {
+      "files": 3,
+      "sha256": "4fe894175b2a4f062b4667191a523f15d5ac8da24c111c9dce6836984767e908",
+      "version": "0.1.0"
+    },
+    "intranet-pentest-advanced": {
+      "files": 9,
+      "sha256": "63a5f5789d6a4c941cb4240b1509b8c76a80b9bd19943fed419f776697e6df7d",
+      "version": "0.1.0"
+    },
+    "k8s-container": {
+      "files": 10,
+      "sha256": "6d19f200b74be4ab21e10d6c28fd75bc792dd08ba6456512a8b0c869d609500e",
+      "version": "0.1.0"
+    },
+    "osint-recon": {
+      "files": 9,
+      "sha256": "7c05a8fb5fc519702cbed5310a826ae514b0aa498d691cf3bd4da0739bb36155",
+      "version": "0.1.0"
+    },
+    "pentest-flow": {
+      "files": 83,
+      "sha256": "d1ba041f9fefaa687f9677f4df090a932ae42720e2e3298f975fb4eb0f2ab896",
+      "version": "0.2.0"
+    },
+    "pentest-tools": {
+      "files": 18,
+      "sha256": "8b3411b4efb841ebdc001ab322001cc462cf1c5d00bf92421f7d109e728a2048",
+      "version": "0.1.0"
+    },
+    "post-exploitation": {
+      "files": 11,
+      "sha256": "3edea1eea5e078012f2c39105c42039dc2b5d4e7405709cc73d14541cd214e97",
+      "version": "0.1.0"
+    },
+    "rapid-checklist": {
+      "files": 3,
+      "sha256": "dd8f0de87a10ec979c50acfe39f1af4ae8070aec71e4ce55fa94b0969c0a283a",
+      "version": "0.1.0"
+    },
+    "recon": {
+      "files": 171,
+      "sha256": "d6135d67ba13a571bebdb9984dd27c2675197627527bedcc22c851c57ca9284c",
+      "version": "0.1.0"
+    },
+    "redteam-playbooks": {
+      "files": 16,
+      "sha256": "9cdaa9ebdf3c9d72460d4c13e5864a0f8f8f00ca362c734878416366d2967c9d",
+      "version": "0.1.0"
+    },
+    "reporting": {
+      "files": 1,
+      "sha256": "39da8767a101c5e9c1eaaa46760b9b0ffcbf5deb6f2d1ef54a282c94be6e8ed8",
+      "version": "0.1.0"
+    },
+    "secknowledge-skill": {
+      "files": 37,
+      "sha256": "94bc0de13b9eed39e9bf5a32c37d500a057675865d6a8c617faa43084d695e56",
+      "version": "0.1.0"
+    },
+    "tls-attacks": {
+      "files": 4,
+      "sha256": "8ca4a2e486506ded860aea76d4ed8df9b7f9d6897dc44743024b6e09025bec15",
+      "version": "0.1.0"
+    },
+    "vuln-discovery": {
+      "files": 1,
+      "sha256": "a5843a2fbde3bef9f5a1d05f66f17834b7a18373ffbad86b2309e5b2840a19b4",
+      "version": "0.1.0"
+    },
+    "waf-bypass": {
+      "files": 1,
+      "sha256": "baf301d5eb16d3025e51bf3bfbe2ba8c861603de5c12f85a30e250bada50ac63",
+      "version": "0.1.0"
+    },
+    "web-pentest": {
+      "files": 4,
+      "sha256": "9e75dca7214fa7ea80192586e05cb4bf36731f0d5f68b283f6e32a78fc50190d",
+      "version": "0.1.0"
+    },
+    "web-security-advanced": {
+      "files": 31,
+      "sha256": "a07b4557146d0006678cc06ca70611256a8b8a2169b524f2cd8ccf77ddf5e4e9",
+      "version": "0.1.0"
+    }
+  }
+}
