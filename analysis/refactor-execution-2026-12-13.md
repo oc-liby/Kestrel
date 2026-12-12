@@ -2,7 +2,7 @@
 
 - 执行日期：2026-12-13
 - 基线：`pre-refactor-2026-12-13`（= `092a0f4`）
-- 代码 HEAD：`aebff1d`（本地 master，未 push；其后仅报告同步提交）
+- 代码 HEAD：`39589ac`（本地 master，未 push；其后仅报告同步提交）
 - 范围：治理层与工具链；授权体系（`constitution.md` / `roe.yaml` / L0–L4）、证据标准、知识正文未改
 - 依据：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`，并经六路只读审计对抗复核
 
@@ -35,6 +35,7 @@
 | `82012cc` | 交接/复盘/执行图去掉强制诊断表述 |
 | `9b22c0e` | shell 类别词边界硬化；合并检查器容忍无 skills 目录 |
 | `aebff1d` | evidence 清单排除账本备份文件 |
+| `39589ac` | 落实交付/证据评审的 7 条缺陷 |
 
 阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
 
@@ -88,7 +89,7 @@
 - 删除零执行的 `.pre-commit-config.yaml` 与依赖。
 - `make check` 10→5 条：`gen_router`、`gen_graph`、`gen_artifacts`、`check_contracts`、`check_data`。
 - CI：`lint`/`check` 只在 3.12；3.11 跑全量 test，3.12 由 coverage 跑测试（不再重复）；加 `concurrency`、`timeout-minutes`、pip cache。
-- 覆盖率门槛 72→80（基线 83.4%，语句口径；omit 的三个脚本为 214 语句，计入后约 80.1%）。
+- 覆盖率门槛 72→80（基线 83.6%，语句口径；omit 的三个脚本为 214 语句，计入后约 80.3%）。
 
 ## 7. 阶段 6：知识层低风险整理
 
@@ -102,8 +103,8 @@
 
 | 指标 | 重构前 | 重构后 |
 |---|---:|---:|
-| 单元测试 | 405 | 453 |
-| 覆盖率（语句） | 81.0% | 83.4% |
+| 单元测试 | 405 | 460 |
+| 覆盖率（语句） | 81.0% | 83.6% |
 | 覆盖率门槛 | 72 | 80 |
 | `make check` 条数 | 10 | 5 |
 | `make check` 耗时 | 约 4.9 s | 约 2.9 s |
@@ -134,6 +135,22 @@ git diff --stat pre-refactor-2026-12-13..HEAD
 1 条 `findings.confirmed.evidence`。结论：兼容层能解析历史产物，但**内容缺口仍会 FAIL**；
 是否把 legacy 的 `structure.section.required` 降为 WARN 需要 owner 决策（降级会掩盖
 真实的章节缺失，本次未擅自放宽）。
+
+---
+
+## 8.1 对抗评审与修复
+
+重构完成后启动四路只读对抗评审（运行时、测试、工具链、证据边界），并要求每路给出可复现失败场景。已返回的交付/证据评审发现 7 条真实缺陷，全部修复并补回归测试：
+
+1. **high｜`deliver --freeze` 用冻结前的陈旧 plan 生成报告**：freeze 会重排账本列，报告却用旧 plan 审计，产生假 `ledger.freeze.intact` FAIL。修复：冻结后重读 `plan.md`；补 10 列 legacy 账本端到端用例。
+2. **medium｜`deliver --freeze` 不校验用户确认**：结束检查第 12 项为「待」也能冻结。修复：`append_freeze_event` 要求第 12 项 PASS；`freeze` 与 `deliver --freeze` 共用该检查。
+3. **medium｜解冻→修改→再冻结后审计干净 PASS**：修复：`audit_freeze` 报告解冻历史与前后 freeze 的受保护 section 差异（WARN）。
+4. **medium｜`new_engagement --force` 旧事件流复活/旧 freeze 锁死新交战**：修复：备份后清理活动 `ledger.jsonl`/`ledger.lock`/`ledger-report.md`/`manifest.json`。
+5. **low｜旧 manifest 把账本运行文件报「已不存在」**：修复：差异比较忽略 `IGNORE_RELS` 与账本备份条目。
+6. **low｜不同工具对「账本文件能否作证据」口径相反**：修复：`shared/evidence.is_ignored` 统一，ledger/check_artifacts/manifest 都明确拒绝。
+7. **low｜findings 正文提到 RCE 就误判 shell**：修复：只取标题与状态/类别字段，补中文执行类关键词与否定词。
+
+说明：`deliver` 只做账本审计，结构门禁仍由 `check_artifacts --stage end` 负责（已在 SKILL.md 写明），避免在 `ledger.py` 内反向依赖检查器。`freeze` 现在要求结束检查第 12 项 PASS；历史交战若没有这一行，需要先补结束检查再冻结。
 
 ---
 
