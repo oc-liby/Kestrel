@@ -87,7 +87,7 @@
 - 删除零执行的 `.pre-commit-config.yaml` 与依赖。
 - `make check` 10→5 条：`gen_router`、`gen_graph`、`gen_artifacts`、`check_contracts`、`check_data`。
 - CI：`lint`/`check` 只在 3.12；3.11 跑全量 test，3.12 由 coverage 跑测试（不再重复）；加 `concurrency`、`timeout-minutes`、pip cache。
-- 覆盖率门槛 72→80（基线 83.5%，语句口径；omit 的三个脚本为 214 语句，计入后约 80.0%）。
+- 覆盖率门槛 72→80（基线 83.4%，语句口径；omit 的三个脚本为 214 语句，计入后约 80.1%）。
 
 ## 7. 阶段 6：知识层低风险整理
 
@@ -102,7 +102,7 @@
 | 指标 | 重构前 | 重构后 |
 |---|---:|---:|
 | 单元测试 | 405 | 453 |
-| 覆盖率（语句） | 81.0% | 83.5% |
+| 覆盖率（语句） | 81.0% | 83.4% |
 | 覆盖率门槛 | 72 | 80 |
 | `make check` 条数 | 10 | 5 |
 | `make check` 耗时 | 约 4.9 s | 约 2.9 s |
@@ -139,14 +139,15 @@ git diff --stat pre-refactor-2026-12-13..HEAD
 ## 9. 未做项与残留风险
 
 1. **实例级门禁只做提示，不自动阻塞。** `exploit_deliver`/`lateral_move` 的全局条件仍可能被单个 confirmed 假设/凭据满足；输出会标 `[本实例缺 confirmed 依据]`，但不会把该实例移出就绪集。彻底修复需要按端点/边 join 假设与权限账本，属于下一轮。
-2. **per_port 动作不收敛。** `dir_bruteforce`/`cve_match` 没有可靠 `done_when`，会反复出现在就绪集；当前只作为可选诊断，不进入默认强制流程。
-3. **legacy/table 与事件唯一写路径仍是双轨。** 读层兼容 v1/v2/历史列与带备注状态；写层仍只允许事件流写账本/技能表。没有把表改成可编辑（会破坏哈希链/审计），也没有强制无流交战迁移。
-4. **Windows `msvcrt` 锁仍未实机验证；** CI 仅 Ubuntu。
-5. **知识层重复未删除**：secknowledge 33 个副本、intranet 整合文件、Web 三套入口仍保留正文；只修了索引与行数，删除需逐篇确认独有内容。
-6. **`check_skill_budget` 的行数预算不阻塞日常提交**，只在每周巡检；`[Sxx]` 已日常检查，行数漂移最多延迟一周发现。
-7. **真实交战只做了只读回放，未做 before/after 命令数对比。** 29 个目录 0 崩溃，但 14 个在 active 阶段仍有 FAIL；实战命令数与失败率的变化需要在真实交战目录完整复测。
-8. **`ready_frontier` 仍是可选诊断**，SKILL/README 已改为「高风险节点或不确定前置时运行」；如果后续决定整删，需同时删除执行图生成链与 43 个用例。
-9. **`plan_edit` 与 `ledger` 仍不共享锁。** `ledger` 写事件流后会重写 `plan.md`，`plan_edit` 编辑非账本章节时不加同一把锁；并发写同一文件仍可能互相覆盖。当前实战是单 agent 串行，风险低，但多 agent 并行前应统一锁或让 `plan_edit` 走账本门面。
+2. **`--confirm-end` 不是授权凭证。** 它只把 `user_confirmed_end` 的 manual 条件视为满足；是否真的已获用户确认仍由 agent 按 SKILL/宪法执行。不要把它当成自动放行清理的开关。
+3. **per_port 动作不收敛。** `dir_bruteforce`/`cve_match` 没有可靠 `done_when`，会反复出现在就绪集；当前只作为可选诊断，不进入默认强制流程。
+4. **legacy/table 与事件唯一写路径仍是双轨。** 读层兼容 v1/v2/历史列与带备注状态；写层仍只允许事件流写账本/技能表。没有把表改成可编辑（会破坏哈希链/审计），也没有强制无流交战迁移。
+5. **Windows `msvcrt` 锁仍未实机验证；** CI 仅 Ubuntu。
+6. **知识层重复未删除**：secknowledge 33 个副本、intranet 整合文件、Web 三套入口仍保留正文；只修了索引与行数，删除需逐篇确认独有内容。
+7. **`check_skill_budget` 的行数预算不阻塞日常提交**，只在每周巡检；`[Sxx]` 已日常检查，行数漂移最多延迟一周发现。
+8. **真实交战只做了只读回放，未做 before/after 命令数对比。** 29 个目录 0 崩溃，但 14 个在 active 阶段仍有 FAIL；实战命令数与失败率的变化需要在真实交战目录完整复测。
+9. **`ready_frontier` 仍是可选诊断**，SKILL/README 已改为「高风险节点或不确定前置时运行」；如果后续决定整删，需同时删除执行图生成链与 43 个用例。
+10. **`plan_edit` 与 `ledger` 仍不共享锁。** `ledger` 写事件流后会重写 `plan.md`，`plan_edit` 编辑非账本章节时不加同一把锁；并发写同一文件仍可能互相覆盖。当前实战是单 agent 串行，风险低，但多 agent 并行前应统一锁或让 `plan_edit` 走账本门面。
 
 ## 10. 后续建议（按收益）
 
