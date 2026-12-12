@@ -153,6 +153,19 @@ class ManifestCheckTest(unittest.TestCase):
             self.assertIn("新增未登记", joined)
             self.assertIn("已变化", joined)
 
+    def test_old_manifest_with_ledger_files_is_compatible(self):
+        """旧清单登记了 ledger 自身文件时，新版本不报“已不存在”。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, {"evidence/src/a.txt": "a\n"})
+            manifest = evidence_manifest.build_manifest(work)
+            manifest["entries"].append({
+                "path": "evidence/ledger.jsonl",
+                "size": 0,
+                "sha256": "sha256:" + "0" * 64,
+            })
+            evidence_manifest.write_manifest(work, manifest)
+            self.assertEqual(evidence_manifest.check_manifest(work), [])
+
 
 class VerifyFindingsTest(unittest.TestCase):
     def test_missing_reference(self):
@@ -173,6 +186,16 @@ class VerifyFindingsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(evidence_manifest.verify_findings(work), [])
+
+    def test_ledger_runtime_file_cannot_be_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, {"evidence/ledger.jsonl": "{}\n"})
+            (work / "findings.md").write_text(
+                "## F-001: demo\n\n- 证据: evidence/ledger.jsonl\n",
+                encoding="utf-8",
+            )
+            issues = evidence_manifest.verify_findings(work)
+        self.assertTrue(any("不能作为证据" in issue for issue in issues), issues)
 
     def test_unregistered_reference_when_manifest_exists(self):
         with tempfile.TemporaryDirectory() as tmp:

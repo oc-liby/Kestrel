@@ -620,6 +620,27 @@ class MainTest(unittest.TestCase):
             ready_frontier.any_confirmed_exec({"plan": "", "findings": findings})
         )
 
+    def test_shell_findings_ignores_body_mentions(self):
+        """正文提到 RCE 不构成执行能力；中文类别标题可以。"""
+        body_mention = (
+            "## F-001 反射型 XSS — confirmed\n"
+            "- 状态：confirmed\n"
+            "- 备注：未发现 RCE\n"
+        )
+        chinese_exec = (
+            "## F-004 命令注入 — confirmed\n"
+            "- 状态：confirmed\n"
+            "- 证据：evidence/src/x.txt\n"
+        )
+        self.assertFalse(
+            ready_frontier.any_confirmed_exec(
+                {"plan": "", "findings": body_mention})
+        )
+        self.assertTrue(
+            ready_frontier.any_confirmed_exec(
+                {"plan": "", "findings": chinese_exec})
+        )
+
     def test_instance_gate_marks_uncovered_endpoint(self):
         """全局假设 confirmed 时，未覆盖的端点仍就绪但标注需确认。"""
         graph = {

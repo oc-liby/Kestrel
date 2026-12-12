@@ -58,6 +58,7 @@ class NewEngagementTest(unittest.TestCase):
             (work / "plan.md").write_text("旧内容\n", encoding="utf-8")
             (work / "evidence" / "ledger.jsonl").write_text(
                 '{"seq": 1}\n', encoding="utf-8")
+            (work / "evidence" / "ledger.lock").write_text("", encoding="utf-8")
             new_engagement.create_engagement("10.0.0.5", Path(tmp), force=True)
             backups = list(work.glob(".new-engagement-backup-*"))
             self.assertEqual(len(backups), 1, backups)
@@ -69,6 +70,9 @@ class NewEngagementTest(unittest.TestCase):
                     encoding="utf-8"),
                 '{"seq": 1}\n',
             )
+            # 重建后的活动账本必须是干净的，不能复活旧行/旧 freeze。
+            self.assertFalse((work / "evidence" / "ledger.jsonl").exists())
+            self.assertFalse((work / "evidence" / "ledger.lock").exists())
 
     def test_new_engagement_writes_markers(self):
         with tempfile.TemporaryDirectory() as tmp:

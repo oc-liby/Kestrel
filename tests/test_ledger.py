@@ -35,9 +35,16 @@ PLAN = """# 测试计划
 
 | 方向 | 清单项 | 状态 | 证据/说明 |
 |---|---|---|---|
+
+## 结束检查
+
+| # | 检查项 | 输出 | 状态 |
+|---|---|---|---|
+| 12 | 用户确认 | 已确认 | PASS |
 """
 
 PLAN_NO_WEB = PLAN.replace("| web-pentest | 10:01 | HTTP | 强制 |\n", "")
+PLAN_NO_CONFIRM = PLAN.split("## 结束检查", 1)[0]
 
 ROUTING = {
     "entry": "pentest-flow",
@@ -471,6 +478,16 @@ class EvidenceBoundaryTest(unittest.TestCase):
         self.assertFalse(any(
             event.get("evidence") for event in events
             if event.get("kind") == "status"))
+
+    def test_ledger_runtime_file_rejected_as_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "evidence" / "ledger.jsonl").write_text(
+                "{}\n", encoding="utf-8")
+            with self.assertRaises(ledger.LedgerError) as ctx:
+                ledger.evidence_check(
+                    str(work), ["evidence/ledger.jsonl"])
+        self.assertIn("不能作为证据", str(ctx.exception))
 
 
 class StartReasonTest(unittest.TestCase):
@@ -986,6 +1003,22 @@ class DeliverTest(unittest.TestCase):
             self.assertTrue(report.is_file())
             self.assertTrue(ledger.is_frozen(ledger.load_events(work)))
 
+    def test_deliver_freeze_report_uses_rendered_plan(self):
+        """freeze 会重排账本列；报告必须用重排后的 plan 审计。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/src/x.txt")
+            (work / "findings.md").write_text("# findings\n", encoding="utf-8")
+            code, out, _ = run(work, "deliver", "--freeze")
+            report_text = (work / "evidence" / "ledger-report.md").read_text(
+                encoding="utf-8")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ledger.freeze.intact", report_text)
+        self.assertIn("DELIVER PASS", out)
+
 
 class EscapingTest(unittest.TestCase):
     def test_escape_cell_idempotent(self):
@@ -1023,6 +1056,32 @@ class AtomicWriteTest(unittest.TestCase):
 
 
 class FreezeAndChainTest(unittest.TestCase):
+    def test_freeze_requires_user_confirmation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=PLAN_NO_CONFIRM)
+            code, _, err = run(work, "freeze")
+        self.assertEqual(code, 1)
+        self.assertIn("用户确认", err)
+
+    def test_refreeze_after_unfreeze_is_audited(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "findings.md").write_text("# findings\n", encoding="utf-8")
+            self.assertEqual(run(work, "freeze")[0], 0)
+            self.assertEqual(
+                run(work, "unfreeze", "--reason", "复核后修正")[0], 0)
+            with open(work / "plan.md", "a", encoding="utf-8") as handle:
+                handle.write(
+                    "\n## 假设\n\n"
+                    "| # | 来源 | 攻击面 | 漏洞类 | 身份路径 | 可观察信号 | 验证方法 | 预期证据 | 状态 | 结论 |\n"
+                    "|---|---|---|---|---|---|---|---|---|---|\n"
+                    "| H-01 | 账本 #1 | /x | rce | 无 | 回显 | 测试 | evidence/src/x.txt | confirmed | 已确认 |\n"
+                )
+            self.assertEqual(run(work, "freeze")[0], 0)
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertIn("ledger.freeze.history", out)
+        self.assertIn("ledger.freeze.unfrozen.history", out)
+
     def test_freeze_blocks_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)
