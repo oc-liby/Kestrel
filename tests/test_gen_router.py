@@ -117,5 +117,29 @@ class GenRouterTest(unittest.TestCase):
             data["skills"]["rapid-checklist"]["requires"], ["pentest-flow"]
         )
 
+    def test_gates_require_both_markers(self):
+        block = (
+            "<!-- BEGIN GENERATED GATES -->\n1. x\n"
+            "<!-- END GENERATED GATES -->"
+        )
+        with self.assertRaises(SystemExit):
+            gen_router.apply_gates(
+                "<!-- BEGIN GENERATED GATES -->\n旧\n", block)
+        with self.assertRaises(SystemExit):
+            gen_router.apply_gates(
+                "旧\n<!-- END GENERATED GATES -->", block)
+
+    def test_gates_replace_block(self):
+        text = (
+            "a\n<!-- BEGIN GENERATED GATES -->\n旧\n"
+            "<!-- END GENERATED GATES -->\nb\n"
+        )
+        block = (
+            "<!-- BEGIN GENERATED GATES -->\n新\n"
+            "<!-- END GENERATED GATES -->"
+        )
+        self.assertIn("新", gen_router.apply_gates(text, block))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

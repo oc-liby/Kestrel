@@ -287,10 +287,14 @@ def apply_gates(text, block):
     if not block:
         return text
     pattern = re.escape(BEGIN_GATES) + r".*?" + re.escape(END_GATES)
-    if BEGIN_GATES not in text:
+    if BEGIN_GATES not in text or END_GATES not in text:
         raise SystemExit("entry SKILL.md 缺少生成门禁 marker: %s/%s"
                          % (BEGIN_GATES, END_GATES))
-    return re.sub(pattern, block, text, flags=re.S)
+    new_text = re.sub(pattern, block, text, flags=re.S)
+    if new_text == text and block not in text:
+        # BEGIN/END marker 顺序错乱或残缺时，re.sub 不会命中；不能静默放行。
+        raise SystemExit("entry SKILL.md 的生成门禁块无法替换（marker 不完整）")
+    return new_text
 
 
 def apply_preamble(text, block):

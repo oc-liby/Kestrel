@@ -88,7 +88,7 @@
 
 - 删除 4 个零自动化消费者的薄封装：`tools/ledger.py`、`ready_frontier.py`、`skill_gap.py`、`query_cve.py`；只保留有子进程测试的 `tools/check_artifacts.py`。
 - `check_contracts --strict-refs` 吸收断链、SKILL 位置参数、`[Sxx]` 来源、TOC、references INDEX 五类检查，保留全量 `skills/**/*.md` 扫描，并把 `SKILL.md` 中 `references/...` 的断链纳入检查（原 `check_links` 会跳过）；提供 `--skip-*` 单独跳过。
-- `check_skill_budget` 移出阻塞门禁，改为 `make budget` + 每周 CI 巡检；`[Sxx]` 仍在日常检查中。
+- `check_skill_budget` 移出阻塞门禁，改为 `make budget` + 每周 CI 巡检；`[Sxx]` 仍在日常检查中。这是**有意的门禁降级**：行数预算属于内容策展，超限不会阻塞 push/PR；如果仍要把它当门禁，应加回 `make check` 或增加 push/PR job。
 - 删除零执行的 `.pre-commit-config.yaml` 与依赖。
 - `make check` 10→5 条：`gen_router`、`gen_graph`、`gen_artifacts`、`check_contracts`、`check_data`。
 - CI：`lint`/`check` 只在 3.12；3.11 跑全量 test，3.12 由 coverage 跑测试（不再重复）；加 `concurrency`、`timeout-minutes`、pip cache。

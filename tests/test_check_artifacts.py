@@ -844,6 +844,29 @@ class ContractFrameworkTest(unittest.TestCase):
             {item["rule_id"] for item in payload["warnings"]},
         )
 
+    def test_findings_shell_triggers_channel_and_mandatory(self):
+        """findings+通道判定记录 shell 时，与 ready_frontier 口径一致。"""
+        findings = (
+            "## F-001 Command Execution — confirmed\n"
+            "- 状态：confirmed\n"
+            "- 证据：evidence/src/x.txt\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, build_active_plan(), findings)
+            ctx = check_artifacts.build_context(str(work), stage="active")
+            fails, warns = check_artifacts.run_rules(ctx)
+        messages = [item.message for item in fails + warns]
+        self.assertTrue(
+            [m for m in messages if "post-exploitation" in m], messages
+        )
+        self.assertTrue(
+            [m for m in messages if "exploitation" in m], messages
+        )
+        self.assertIn(
+            "structure.channel_required",
+            {item.rule_id for item in fails + warns},
+        )
+
     def test_active_pending_review_is_warn(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_work(tmp, build_active_plan())
