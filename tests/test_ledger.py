@@ -590,6 +590,70 @@ class BlockedNoteTest(unittest.TestCase):
         self.assertEqual(rows[0]["状态"], "blocked")
 
 
+class ViaTest(unittest.TestCase):
+    """入口标记：区分 kt 门面与 ledger 直写，bootstrap 不计入采纳。"""
+
+    def meta_patch(self):
+        meta = tempfile.TemporaryDirectory()
+        self.addCleanup(meta.cleanup)
+        routing_path = Path(meta.name) / "routing.json"
+        routing_path.write_text(json.dumps(ROUTING), encoding="utf-8")
+        contract_path = Path(meta.name) / "contract.json"
+        contract_path.write_text(json.dumps(CONTRACT), encoding="utf-8")
+        return (
+            mock.patch.object(ledger, "ROUTING_JSON", routing_path),
+            mock.patch.object(ledger, "CONTRACT_JSON", contract_path),
+        )
+
+    def test_ledger_direct_write_marks_ledger(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            events = ledger.load_events(work)
+        fresh = [
+            event for event in events
+            if event.get("kind") == "row" and not event.get("imported")
+        ]
+        self.assertEqual(len(fresh), 1)
+        self.assertEqual(fresh[0]["via"], "ledger")
+
+    def test_record_test_marks_kt(self):
+        rx, cx = self.meta_patch()
+        with rx, cx, tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            ledger.record_test(
+                work, row_id=None,
+                add={"asset": "t", "port": "80", "endpoint": "/x",
+                     "category": "auth"},
+                status="negative",
+                evidence=["evidence/src/x.txt"], via="kt")
+            events = ledger.load_events(work)
+        fresh = [event for event in events if not event.get("imported")]
+        self.assertTrue(fresh)
+        self.assertTrue(all(event.get("via") == "kt" for event in fresh))
+        stats = ledger.entry_via_stats(events)
+        self.assertEqual(stats["counts"], {"kt": len(fresh)})
+        self.assertEqual(stats["ratio"], 1.0)
+
+    def test_bootstrap_not_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            events = ledger.plan_events(
+                (work / "plan.md").read_text(encoding="utf-8"))
+            stats = ledger.entry_via_stats(events)
+        self.assertEqual(stats["total"], 0)
+        self.assertIsNone(stats["ratio"])
+
+    def test_format_via_table(self):
+        lines = ledger.format_via_table({
+            "counts": {"kt": 8, "ledger": 2},
+            "total": 10, "kt": 8, "ratio": 0.8,
+        })
+        text = "\n".join(lines)
+        self.assertIn("| kt | 8 |", text)
+        self.assertIn("kt 占比 80%", text)
+
+
 class ReadOnlyAuditTest(unittest.TestCase):
     def test_audit_does_not_bootstrap_stream(self):
         with tempfile.TemporaryDirectory() as tmp:

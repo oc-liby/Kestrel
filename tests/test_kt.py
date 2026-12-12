@@ -172,7 +172,12 @@ class ParserTest(unittest.TestCase):
         ]
         self.assertEqual(len(actions), 1)
         self.assertEqual(
-            set(actions[0].choices), {"new", "next", "test", "end", "check"})
+            set(actions[0].choices),
+            {
+                "new", "next", "test", "pause", "resume", "skill",
+                "set-skill", "import", "plan", "focus", "manifest",
+                "audit", "end", "check",
+            })
 
     def test_unknown_verb_exits_2(self):
         code, _out, _err = run_main(["bogus"])
@@ -575,8 +580,9 @@ class TestCommandTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(patched.call_count, 2)
         self.assertIn("重试后仍失败", err)
-        self.assertIn("ledger.py add", err)
-        self.assertIn("ledger.py result", err)
+        # 兜底只打印 kt 命令，不再把 agent 送回底层脚本。
+        self.assertIn("kt.py test", err)
+        self.assertNotIn("ledger.py", err)
         self.assertFalse(
             (self.work / "evidence" / "ledger.jsonl").exists())
 
@@ -633,6 +639,187 @@ class TestCommandTest(unittest.TestCase):
         self.assertFalse(payload["ok"])
         self.assertEqual(payload["code"], 1)
         self.assertTrue(payload["fallback"])
+
+
+class BoundaryCommandTest(unittest.TestCase):
+    """kt 闭包：边界动作留在入口内，事件带 via=kt。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.work = make_work(self.tmp.name)
+
+    def test_skill_records_load(self):
+        code, _out, err = run_main([
+            "skill", "exploitation", "--signal", "准备 RCE 验证",
+            "--work", str(self.work), "--json",
+        ])
+        events = ledger.load_events(self.work)
+        manual = [
+            event for event in events
+            if event.get("kind") == "skill_load"
+            and event.get("skill") == "exploitation"
+            and not event.get("imported")
+        ]
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(manual), 1)
+        self.assertEqual(manual[0]["via"], "kt")
+
+    def test_pause_then_resume(self):
+        add_row(self.work)
+        ledger_main(["start", "--work", str(self.work), "--row", "#1"])
+        code, out, _err = run_main([
+            "pause", "#1", "--reason", "先切走",
+            "--resume", "回来复测", "--work", str(self.work),
+        ])
+        self.assertEqual(code, 0)
+        self.assertIn("已暂停", out)
+        code, out, _err = run_main([
+            "resume", "#1", "--work", str(self.work)])
+        self.assertEqual(code, 0)
+        self.assertIn("已恢复", out)
+
+    def test_test_reopen_concluded_row(self):
+        run_main([
+            "test", "new", "--status", "confirmed",
+            "--evidence", "evidence/src/x.txt",
+            "--asset", "10.0.0.5", "--port", "80",
+            "--endpoint", "/login", "--category", "sqli",
+            "--work", str(self.work),
+        ])
+        code, out, err = run_main([
+            "test", "#1", "--status", "negative",
+            "--evidence", "evidence/src/x.txt",
+            "--reopen", "--reason", "补充第二种信号后复测",
+            "--work", str(self.work), "--json",
+        ])
+        events = ledger.load_events(self.work)
+        payload = json.loads(out)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(payload["status"], "negative")
+        self.assertEqual(ledger_rows(self.work)[0]["状态"], "negative")
+        self.assertTrue(any(
+            event.get("kind") == "status"
+            and event.get("from") == "confirmed"
+            and event.get("reason") for event in events))
+
+    def test_reopen_without_reason_rejected(self):
+        run_main([
+            "test", "new", "--status", "confirmed",
+            "--evidence", "evidence/src/x.txt",
+            "--asset", "10.0.0.5", "--port", "80",
+            "--endpoint", "/login", "--category", "sqli",
+            "--work", str(self.work),
+        ])
+        code, _out, err = run_main([
+            "test", "#1", "--status", "negative",
+            "--evidence", "evidence/src/x.txt",
+            "--reopen", "--work", str(self.work),
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("--reason", err)
+        self.assertEqual(ledger_rows(self.work)[0]["状态"], "confirmed")
+
+    def test_test_resume_paused_row(self):
+        add_row(self.work)
+        ledger_main(["start", "--work", str(self.work), "--row", "#1"])
+        ledger_main([
+            "pause", "--work", str(self.work), "--row", "#1",
+            "--reason", "切走", "--resume", "回来",
+        ])
+        code, _out, err = run_main([
+            "test", "#1", "--status", "negative",
+            "--evidence", "evidence/src/x.txt",
+            "--resume", "--work", str(self.work),
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(ledger_rows(self.work)[0]["状态"], "negative")
+
+    def test_import_append_writes_via_kt(self):
+        scan = self.work / "evidence" / "src" / "httpx.jsonl"
+        scan.write_text(
+            '{"url": "http://10.0.0.5/admin", "webserver": "nginx"}\n',
+            encoding="utf-8")
+        code, out, err = run_main([
+            "import", "--input", str(scan), "--append",
+            "--work", str(self.work), "--json",
+        ])
+        payload = json.loads(out)
+        events = ledger.load_events(self.work)
+        row_events = [
+            event for event in events
+            if event.get("kind") == "row" and not event.get("imported")
+        ]
+        self.assertEqual(code, 0, err)
+        self.assertTrue(payload["appended"])
+        self.assertEqual(payload["imported"], 1)
+        self.assertEqual(len(row_events), 1)
+        self.assertEqual(row_events[0]["via"], "kt")
+        self.assertEqual(ledger_rows(self.work)[0]["端口"], "80")
+
+    def test_import_preview_does_not_write(self):
+        scan = self.work / "evidence" / "src" / "httpx.jsonl"
+        scan.write_text(
+            '{"url": "http://10.0.0.5/admin"}\n', encoding="utf-8")
+        code, _out, err = run_main([
+            "import", "--input", str(scan), "--work", str(self.work),
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertFalse(
+            (self.work / "evidence" / "ledger.jsonl").exists())
+
+    def test_plan_append_row(self):
+        code, out, err = run_main([
+            "plan", "append-row", "--section", "## 深度清单",
+            "--row", "| 认证 | A1 登录编码 | todo | 待测 |",
+            "--work", str(self.work),
+        ])
+        text = (self.work / "plan.md").read_text(encoding="utf-8")
+        self.assertEqual(code, 0, err)
+        self.assertIn("A1 登录编码", text)
+        self.assertIn("OK", out)
+
+    def test_plan_rejects_ledger_section(self):
+        code, out, _err = run_main([
+            "plan", "append-row", "--section", "## 攻击面账本",
+            "--row", "| 1 | x | 80 | http | / | GET | sqli | untested | - | - |",
+            "--work", str(self.work),
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("事件流管理", out)
+
+    def test_manifest_generates_file(self):
+        code, out, err = run_main([
+            "manifest", "--work", str(self.work), "--json"])
+        payload = json.loads(out)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(payload["status"], "pass")
+        self.assertTrue(
+            (self.work / "evidence" / "manifest.json").is_file())
+
+    def test_audit_shows_via_table(self):
+        add_row(self.work)
+        code, out, _err = run_main([
+            "audit", "--work", str(self.work)])
+        self.assertIn(code, (0, 1))
+        self.assertIn("入口使用", out)
+        self.assertIn("kt", out)
+
+    def test_focus_outputs_workbench(self):
+        add_row(self.work)
+        code, out, _err = run_main([
+            "focus", "--work", str(self.work)])
+        self.assertEqual(code, 0)
+        self.assertIn("待测", out)
+
+    def test_new_prints_skill_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, _err = run_main([
+                "new", "10.0.0.9", "--cwd", tmp, "--json"])
+        payload = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["skill"], "pentest-flow")
+        self.assertTrue(payload["skill_version"])
 
 
 class CheckCommandTest(unittest.TestCase):
