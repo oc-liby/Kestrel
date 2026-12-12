@@ -156,6 +156,13 @@ git diff --stat pre-refactor-2026-12-13..HEAD
 
 说明：`deliver` 只做账本审计，结构门禁仍由 `check_artifacts --stage end` 负责（已在 SKILL.md 写明），避免在 `ledger.py` 内反向依赖检查器。`freeze` 现在要求结束检查第 12 项 PASS；历史交战若没有这一行，需要先补结束检查再冻结。
 
+工具链评审另发现 4 条，其中 3 条已修：
+
+1. **blocker｜CI `cache: pip` 找不到依赖文件**：仓库只有 `requirements-dev.txt`，`actions/setup-python` 默认找 `requirements.txt`/`pyproject.toml`，所有 job 会在 Set up Python 阶段失败。修复：显式 `cache-dependency-path: requirements-dev.txt`。
+2. **medium｜强制技能门禁只读账本 RCE 类别**：按文档用 findings+通道判定记录 shell 时，`post-exploitation` 不被要求加载，而 `ready_frontier` 认为已获得 shell。修复：shell 判定抽到 `shared/exec_signal.py`，`check_artifacts` 的强制技能、通道判定、`has_exec` 与 `ready_frontier` 共用多来源判定。
+3. **low｜`gen_router` 缺 END 门禁 marker 时可被一次生成绕过**：修复：BEGIN/END 必须同时存在，且替换必须生效；补回归测试。
+4. **medium｜行数预算不再是阻塞门禁**：这是有意降级（`make budget` + 每周巡检），非缺陷；若仍要阻塞，应加回 `make check` 或 push/PR job。`[Sxx]` 来源校验仍在日常阻塞门禁内。
+
 ---
 
 ## 9. 未做项与残留风险
