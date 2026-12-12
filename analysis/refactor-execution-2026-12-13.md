@@ -2,7 +2,7 @@
 
 - 执行日期：2026-12-13
 - 基线：`pre-refactor-2026-12-13`（= `092a0f4`）
-- 代码 HEAD：`81e7e65`（本地 master，未 push；其后仅报告同步提交）
+- 代码 HEAD：`01f0721`（本地 master，未 push；其后仅报告同步提交）
 - 范围：治理层与工具链；授权体系（`constitution.md` / `roe.yaml` / L0–L4）、证据标准、知识正文未改
 - 依据：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`，并经六路只读审计对抗复核
 
@@ -31,17 +31,30 @@
 | `e751a42` | 实例级门禁提示、ingest 回滚、文档同步 |
 | `e55ff54` | 交付模式/文档检查测试、实例匹配硬化、执行报告 |
 | `0f00ac1` | 删除不可达的 findings.hash.verify，规则矩阵 57/57 |
-| `ef2e762` | manifest 忽略账本运行文件测试；覆盖率基线 83.5% |
+| `ef2e762` | manifest 忽略账本运行文件测试；覆盖率基线更新 |
 | `82012cc` | 交接/复盘/执行图去掉强制诊断表述 |
 | `9b22c0e` | shell 类别词边界硬化；合并检查器容忍无 skills 目录 |
+| `a1680fc` | 报告同步到代码提交 |
 | `aebff1d` | evidence 清单排除账本备份文件 |
+| `775fb09` | 报告补 plan_edit 并发锁残留风险 |
+| `fd0519d` | 报告补 confirm-end 授权边界说明 |
+| `32024a6` | 报告记录未删手工索引的取舍 |
+| `cf731e8` | 报告同步代码 HEAD 与提交表 |
 | `39589ac` | 落实交付/证据评审的 7 条缺陷 |
+| `2212e82` | 报告记录交付评审修复与冻结确认前提 |
 | `f625aa9` | 审计拒绝旧事件把账本运行文件当证据 |
-| `65eac54` | 补 --check-tmp 可见性与哈希入口测试 |
-| `b9718c4` | env-map/attack-path 的 blocked 措辞兼容 |
+| `65eac54` | 补 --check-tmp 可见性与哈希入口拒绝账本文件测试 |
+| `b9718c4` | env-map/attack-path 的 blocked 措辞兼容「尝试失败」 |
+| `38b5518` | 报告同步测试数/覆盖率与提交表 |
+| `0828484` | shell 判定支持英文 Command Execution 标题 |
 | `81e7e65` | CI pip cache、shell 门禁口径、gen_router marker 门禁 |
+| `62fcde3` | 覆盖 ingest_entries 渲染失败回滚 |
+| `6153f71` | 报告记录工具链评审 4 条结论 |
+| `01f0721` | 否定式 shell 标题、blocked 组合措辞、resume WIP、findings 证据、force workbench |
+| `6a53a79` | 报告记录测试评审 5 条修复与最终覆盖率 |
+| 本文件 | 最终收口：验收数字、第四路状态与提交表补全 |
 
-阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
+合计 30 个提交（相对基线 tag）。阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
 
 ---
 
@@ -93,7 +106,7 @@
 - 删除零执行的 `.pre-commit-config.yaml` 与依赖。
 - `make check` 10→5 条：`gen_router`、`gen_graph`、`gen_artifacts`、`check_contracts`、`check_data`。
 - CI：`lint`/`check` 只在 3.12；3.11 跑全量 test，3.12 由 coverage 跑测试（不再重复）；加 `concurrency`、`timeout-minutes`、pip cache。
-- 覆盖率门槛 72→80（基线 83.7%，语句口径；omit 的三个脚本为 214 语句，计入后约 80.5%）。
+- 覆盖率门槛 72→80（基线 83.9%，语句口径；omit 的三个脚本为 214 语句，计入后约 80.7%）。
 
 ## 7. 阶段 6：知识层低风险整理
 
@@ -107,15 +120,16 @@
 
 | 指标 | 重构前 | 重构后 |
 |---|---:|---:|
-| 单元测试 | 405 | 467 |
-| 覆盖率（语句） | 81.0% | 83.7% |
+| 单元测试 | 405 | 476 |
+| 覆盖率（语句） | 81.0% | 83.9% |
 | 覆盖率门槛 | 72 | 80 |
 | `make check` 条数 | 10 | 5 |
-| `make check` 耗时 | 约 4.9 s | 约 2.9 s |
+| `make check` 耗时 | 约 4.9 s | 3.4–3.6 s |
 | `make check` 结果 | PASS | PASS |
 | `check_artifacts.py` | 2283 行 | 1753 行 |
-| 运行时脚本合计 | 6106 行 | 5793 行（另 shared/evidence 84 行） |
-| tools 脚本 | 17 个/2443 行 | 12 个/2321 行 |
+| 运行时脚本合计 | 6106 行 | 5830 行（另 shared/evidence 90 行、exec_signal 82 行） |
+| tools 脚本 | 17 个/2443 行 | 12 个/2328 行 |
+| 相对基线 diff | — | 76 文件 +4164/−1943（代码净 −282，测试 +1052，报告 +1451） |
 | 死路径 | lint 约 540 行 | 0 |
 | 表解析实现 | 4 份 | 1 份（shared） |
 | frontmatter 解析 | 2 份 | 1 份（skill_meta） |
@@ -132,6 +146,13 @@ python3 -m unittest discover -s tests -p "test_*.py"
 git diff --stat pre-refactor-2026-12-13..HEAD
 ```
 
+**最终收口轮（2026-12-13，代码 HEAD `01f0721`）**：
+
+- `make check`：exit 0，5 条命令，耗时 **3.4–3.6 s**。
+- 全量 unittest：**476 用例，OK**，耗时约 7.0 s；连续 3 次全量通过（6.9–7.6 s）。
+- coverage：**83.9%**（5403 语句 / 872 缺失），门槛 80 通过。
+- git：**30 个提交**，76 文件，**+4164 / −1943**（代码净 −282，测试 +1052，报告 +1451）。
+
 **真实 legacy 交战只读回放**（`/root/DSH/Work`，仅聚合计数，不引用目标内容）：
 29 个目录全部可解析、0 崩溃；27 个 legacy、2 个事件流；`--stage active` 下
 15 个 PASS、14 个 FAIL，共 33 条 fail、1887 条 warn。33 条 fail 中 29 条是
@@ -144,7 +165,7 @@ git diff --stat pre-refactor-2026-12-13..HEAD
 
 ## 8.1 对抗评审与修复
 
-重构完成后启动四路只读对抗评审（运行时、测试、工具链、证据边界），并要求每路给出可复现失败场景。已返回的交付/证据评审发现 7 条真实缺陷，全部修复并补回归测试：
+重构完成后启动四路只读对抗评审（运行时、测试、工具链、证据边界），并要求每路给出可复现失败场景。三路在时限内返回结构化结论，共 16 条缺陷（15 条已修，1 条为有意门禁降级）；第四路（变异测试）未在时限内形成结构化结论，已按 owner 要求停止等待，其检查项（confirm-end 泛化、instance_gate 生成链、`--check-tmp`、ingest 回滚）已由测试评审覆盖，并已补齐对应回归测试。以下为三路已确认缺陷及修复：
 
 1. **high｜`deliver --freeze` 用冻结前的陈旧 plan 生成报告**：freeze 会重排账本列，报告却用旧 plan 审计，产生假 `ledger.freeze.intact` FAIL。修复：冻结后重读 `plan.md`；补 10 列 legacy 账本端到端用例。
 2. **medium｜`deliver --freeze` 不校验用户确认**：结束检查第 12 项为「待」也能冻结。修复：`append_freeze_event` 要求第 12 项 PASS；`freeze` 与 `deliver --freeze` 共用该检查。
@@ -162,6 +183,14 @@ git diff --stat pre-refactor-2026-12-13..HEAD
 2. **medium｜强制技能门禁只读账本 RCE 类别**：按文档用 findings+通道判定记录 shell 时，`post-exploitation` 不被要求加载，而 `ready_frontier` 认为已获得 shell。修复：shell 判定抽到 `shared/exec_signal.py`，`check_artifacts` 的强制技能、通道判定、`has_exec` 与 `ready_frontier` 共用多来源判定。
 3. **low｜`gen_router` 缺 END 门禁 marker 时可被一次生成绕过**：修复：BEGIN/END 必须同时存在，且替换必须生效；补回归测试。
 4. **medium｜行数预算不再是阻塞门禁**：这是有意降级（`make budget` + 每周巡检），非缺陷；若仍要阻塞，应加回 `make check` 或 push/PR job。`[Sxx]` 来源校验仍在日常阻塞门禁内。
+
+测试/运行时评审另发现 5 条，全部修复：
+
+1. **high｜否定式执行标题被当成 shell**：`SSRF（无命令执行）` / `no command execution` 会触发 `check_artifacts` 的 7 条结束 FAIL。修复：`shared/exec_signal` 增加「无/没有/失败/不可/不能/no/without」等否定短语；补 check_artifacts end 回归用例。
+2. **medium｜blocked 组合措辞误判**：`已尝试 smbclient，未尝试分块传输` 被当成无尝试。修复：先剔除「未尝试…」分句再匹配正标记；补 env-map 组合用例。
+3. **medium｜`resume` 绕过 WIP**：暂停释放名额后可恢复出 3 条活动 testing。修复：`cmd_resume` 与 `append_event_checked` 的 resume 分支复核 WIP；补 pause→start×2→resume 用例。
+4. **low｜ledger 交付审计未拒绝账本运行文件作为 findings 证据**：`deliver PASS` 与 `check_artifacts FAIL` 冲突。修复：`audit_findings` 走 `is_ignored`；补用例。
+5. **low｜`new_engagement --force` 残留旧 workbench**：重建后仍显示旧焦点。修复：备份后删除活动 workbench；补用例。
 
 ---
 
