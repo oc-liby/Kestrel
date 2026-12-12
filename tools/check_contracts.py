@@ -152,7 +152,10 @@ def check_reference_indexes(root):
 
     root = Path(root)
     issues = ["TOC: " + item for item in reference_index.check(root)]
-    expected = gen_reference_index.build_expected(root / "skills")
+    skills_dir = root / "skills"
+    if not skills_dir.is_dir():
+        return issues
+    expected = gen_reference_index.build_expected(skills_dir)
     for path, text in expected.items():
         try:
             current = path.read_text(encoding="utf-8")

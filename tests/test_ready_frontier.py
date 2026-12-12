@@ -608,6 +608,8 @@ class MainTest(unittest.TestCase):
         )
         self.assertFalse(ready_frontier.any_confirmed_exec({"plan": source_plan}))
         self.assertTrue(ready_frontier.any_confirmed_exec({"plan": deser_plan}))
+        custom_plan = source_plan.replace("| source |", "| my_shell |")
+        self.assertFalse(ready_frontier.any_confirmed_exec({"plan": custom_plan}))
 
     def test_shell_findings_negation_not_counted(self):
         findings = (
