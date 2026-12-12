@@ -38,15 +38,18 @@ Kestrel 补的不是工具，是**工作纪律**——先写清授权边界再�
 | **授权可控** | 授权规则写进 `roe.yaml`（RoE，交战规则）文件，按风险分四级；高风险操作逐次授权——边界是文件，不是模型记忆 |
 | **按需加载** | 启动只加载 26 个技能模块的名称与用途；需要时查依赖闭包（可选诊断 `skill_gap.py`），按信号加载完整加载包；用不到的模块不占上下文 |
 | **离线/在线知识库** | AI 组件漏洞库、注入算子库、Agent 检测清单与攻击链全部内置，断网也能查；联网时接 NVD / OSV（漏洞数据库）补最新数据 |
-| **账本可重放** | 账本行带技能、证据与时间；`ledger.py` 提供焦点/待测/暂停；事件流可重放，`freeze` 后冻结受保护章节 |
+| **账本可重放** | 账本行带技能、证据与时间；`kt` 统一焦点/待测/暂停；事件流可重放，`freeze` 后冻结受保护章节 |
 
 ## 快速开始
 
 ```bash
 git clone https://github.com/oc-liby/Kestrel.git
 cd Kestrel
-cp -a skills/. ~/.claude/skills/    # 换成你客户端的技能目录
+make install      # 同步到 ~/.claude/skills 与 ~/.codex/skills，并写 install-manifest.json
+make sync-check   # 校验仓库与两端一致；任何漂移非零退出
 ```
+
+技能在会话启动时注入；**运行中的会话需要新会话才能看到更新**。安装清单记录每个技能的版本与内容哈希，`make sync-check` 用它发现漏同步。默认只同步 Claude Code 与 Codex；其他客户端可用 `python3 tools/install_skills.py install --target <技能目录>` 指定。
 
 在任意工作目录启动客户端，直接说目标：
 
@@ -112,7 +115,7 @@ AI 代理会建立 `Work/OC-10.0.0.5/` 目录，写授权规则，摸清资产�
 
 **关键节点**：
 
-- **账本工作台**：测试前 `scripts/ledger.py focus`，开始用 `start`，结束用 `result`；离开 `testing` 必须 `pause`（写恢复点）或标 `blocked`。审计/冻结/报告是交付模式：需要时跑 `audit`，交付时用 `ledger.py deliver`（可选 `--freeze`）一次完成。
+- **账本工作台**：测试前 `kt focus` 看焦点与 WIP，写结果用 `kt test`（一步完成开始/结果）；离开 `testing` 用 `kt pause`（写恢复点）或标 `blocked`。审计/交付是交付模式：需要时 `kt audit`，交付时 `kt end --deliver`（可选 `--freeze`）一次完成。
 
 - **打进目标后，强制重新画一张环境地图**（`env-map.md`）——从「从外面打进去」切换成「从里面打出去」的视角。地图记下你当前在哪台机器、有什么权限、哪条路已经走通、哪条路还没试过；不重画就等于拿着旧地图打新战场，会漏掉内网和宿主机。接着上次继续打时也一样：记录里已经打进过目标、但没有这张地图或地图过期了，第一件事就是补画，不沿用旧图，也不拿旧的拓扑图顶替。
 - **每轮回顾必须带具体对象**（资产清单行号 / 测试项 / 证据路径），空泛的「无新发现」不计入轮次。
@@ -183,7 +186,7 @@ Work/OC-<target>/
   approvals.md      # ⚠️ 高风险操作授权记录
   cleanup.md        # 清理记录
   notes.md
-  workbench.md      # 工作台（焦点/待测/服务完成度，由 ledger.py 生成）
+  workbench.md      # 工作台（焦点/待测/服务完成度，由 kt focus --write 生成）
   evidence/
     ledger.jsonl    # 账本事件流（真相源，只追加）
     ledger-report.md# 审计报告（report 生成）

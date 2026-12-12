@@ -2,7 +2,7 @@
 
 仓库开发 / CI 工具，不随技能安装；交战运行时工具在 `skills/pentest-flow/scripts/`，随技能安装。
 
-## check_artifacts.py（薄封装）
+## check_artifacts.py（仓库封装）
 
 运行时实现在 `skills/pentest-flow/scripts/check_artifacts.py`；本文件只做参数转发，供仓库与 CI 使用。
 
@@ -38,9 +38,17 @@ python tools/check_artifacts.py --check-tmp Work/OC-<target>
 
 退出码：`0` = 结构 PASS，`1` = FAIL，`2` = 参数错误。
 
-## 运行时脚本（不在 tools/）
+## 运行时实现（实现层，排查用）
 
-账本、技能缺口、就绪前沿与 CVE 查询的实现在技能目录，随技能安装；仓库不保留薄封装：
+交战环境的默认入口是 `scripts/kt.py`：
+
+```bash
+python3 skills/pentest-flow/scripts/kt.py new <target>
+python3 skills/pentest-flow/scripts/kt.py test new --status negative --evidence evidence/src/x.txt ...
+python3 skills/pentest-flow/scripts/kt.py check --stage active
+```
+
+账本、技能缺口、就绪前沿与 CVE 查询的实现在技能目录，随技能安装；仓库不保留薄封装。以下命令是实现层，日常流程正文不直接使用（`kt` 是它们的闭包）：
 
 ```bash
 python3 skills/pentest-flow/scripts/ledger.py add --work Work/OC-<target> ...
@@ -53,9 +61,9 @@ python3 skills/cve-triage/scripts/query_cve.py --component openwebui --version 0
 `ledger.py` 的审计/冻结/报告已收进 `deliver` 交付模式。删除仓库薄封装后，
 只剩 `tools/check_artifacts.py` 一个 runpy 转发壳（有子进程测试消费者）。
 
-## new_engagement.py
+## new_engagement.py（实现层）
 
-生成 `Work/OC-<target>/` 骨架。运行时实现在 `skills/pentest-flow/scripts/new_engagement.py`，随技能安装。
+`kt new` 的实现层：生成 `Work/OC-<target>/` 骨架，随技能安装。
 
 ```bash
 python3 skills/pentest-flow/scripts/new_engagement.py <target> [--cwd <dir>] [--force]
@@ -73,9 +81,9 @@ python tools/gen_artifacts.py --check
 python tools/gen_artifacts.py --dry-run
 ```
 
-## plan_edit.py
+## plan_edit.py（实现层）
 
-按 `##` 章节更新 `plan.md` 的表格。运行时实现在 `skills/pentest-flow/scripts/plan_edit.py`，随技能安装。
+`kt plan` 的实现层：按 `##` 章节更新 `plan.md` 的表格，随技能安装。
 
 ```bash
 python3 skills/pentest-flow/scripts/plan_edit.py append-row \
@@ -226,4 +234,4 @@ make budget     # 内容策展行数预算（夜间/手动）
 ## 开发 / CI 依赖
 
 - `tools/check_data.py`（P0 新增）需要 **PyYAML** 解析 CVE YAML；只在开发/CI 运行。
-- 运行时脚本（技能内 `new_engagement.py`、`check_artifacts.py`、`plan_edit.py`，仓库 `check_skill_budget.py`）只用标准库，保持零依赖。
+- 运行时脚本（技能内实现层与仓库 `check_skill_budget.py`）只用标准库，保持零依赖；默认入口 `kt.py` 同样是标准库实现。

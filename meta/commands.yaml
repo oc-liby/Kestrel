@@ -1,0 +1,134 @@
+schema_version: 1
+# 流程动作 → 默认命令的唯一手写源。
+#
+# 规则：
+#   1. commands 的 command 必须以 `kt` 开头；verb 必须是 kt.py 已注册动词。
+#   2. 流程正文的默认动作只能用这里注册的命令。
+#   3. legacy 命令（脚本直呼）只允许出现在文档的「高级/排查/实现层」小节；
+#      工具 tools/check_entry_consistency.py 会在默认语境命中时 FAIL。
+#   4. 新增/替换入口时：先改本文件，再跑 `make check`（生成物 + 一致性）。
+
+entry: kt
+entry_label: pentest-flow
+
+# 生成到 skills/pentest-flow/SKILL.md 的「统一入口」命令块。
+commands:
+  - id: new
+    action: 新建交战
+    verb: new
+    command: "kt new <target>"
+    summary: "生成 Work/OC-<target>/ 骨架；--force 先备份再重建"
+    replaces: [new_engagement.py]
+  - id: next
+    action: 下一步
+    verb: next
+    command: "kt next [--json]"
+    summary: "账本未测行前 3 项 + 推荐技能 + 资料节索引"
+  - id: test
+    action: 写结果
+    verb: test
+    command: "kt test <#N|new> --status <状态> --evidence <证据>"
+    summary: "一步完成入账/开始/结果；行不存在时用 new 并补 --asset/--port/--endpoint/--category"
+    replaces: [ledger.py add, ledger.py start, ledger.py result]
+  - id: reopen
+    action: 重开已结论行
+    verb: test
+    command: "kt test <#N> --status <状态> --reopen --reason \"<重开原因>\""
+    summary: "对已结论行记录重开依据并直接写新结果，边界处不回流"
+    replaces: [ledger.py start --reopen]
+  - id: pause
+    action: 暂停
+    verb: pause
+    command: "kt pause <#N> --reason \"<原因>\" --resume \"<恢复点>\""
+    summary: "离开 testing 时写原因与恢复点；暂停行不占 WIP"
+    replaces: [ledger.py pause]
+  - id: resume
+    action: 恢复
+    verb: resume
+    command: "kt resume <#N>"
+    summary: "恢复暂停行；也可用 kt test <#N> ... --resume 一步恢复并写结果"
+    replaces: [ledger.py resume]
+  - id: skill
+    action: 技能加载
+    verb: skill
+    command: "kt skill <技能> --signal \"<触发信号>\""
+    summary: "写 skill_load 事件并重放 ## 技能加载 表"
+    replaces: [ledger.py skill]
+  - id: set-skill
+    action: 旧行补技能
+    verb: set-skill
+    command: "kt set-skill <#N> --skill <技能>"
+    summary: "补齐导入旧行的技能字段"
+    replaces: [ledger.py set-skill]
+  - id: import
+    action: 扫描导入
+    verb: import
+    command: "kt import --input <nmap.xml|httpx.jsonl> --append"
+    summary: "按资产+端口去重后写入事件流；不加 --append 只预览"
+    replaces: [import_scan.py --append]
+  - id: plan
+    action: 计划表编辑
+    verb: plan
+    command: "kt plan append-row|set-row|batch --section \"## ...\" ..."
+    summary: "只编辑非账本章节；账本与技能加载由事件流管理"
+    replaces: [plan_edit.py]
+  - id: focus
+    action: 工作台
+    verb: focus
+    command: "kt focus [--write]"
+    summary: "焦点/WIP/待测/服务完成度；--write 生成 workbench.md"
+    replaces: [ledger.py focus]
+  - id: manifest
+    action: 证据清单
+    verb: manifest
+    command: "kt manifest [--check|--verify-findings] [--json]"
+    summary: "生成或校验 evidence/manifest.json，核对 findings 引用"
+    replaces: [evidence_manifest.py]
+  - id: audit
+    action: 账本审计
+    verb: audit
+    command: "kt audit --stage active|end [--json]"
+    summary: "账本审计；文本输出附入口使用（via）表"
+    replaces: [ledger.py audit]
+  - id: end
+    action: 结束
+    verb: end
+    command: "kt end [--deliver] [--freeze]"
+    summary: "结构结束检查；--deliver 追加账本交付，--freeze 需用户确认"
+    replaces: [check_artifacts.py, ledger.py deliver]
+  - id: check
+    action: 检查
+    verb: check
+    command: "kt check --stage active|end [--strict] [--json]"
+    summary: "只汇总 WARN/FAIL；默认不因 FAIL 非零退出，--strict 才非零"
+    replaces: [check_artifacts.py]
+
+# 底层脚本：实现层与排查入口，流程正文默认动作中禁止出现。
+legacy:
+  - id: new_engagement
+    pattern: "new_engagement.py"
+    replaced_by: kt new
+  - id: ledger
+    pattern: "ledger.py"
+    replaced_by: kt new/next/test/pause/resume/skill/set-skill/focus/audit/end
+  - id: import_scan
+    pattern: "import_scan.py"
+    replaced_by: kt import
+  - id: check_artifacts
+    pattern: "check_artifacts.py"
+    replaced_by: kt check / kt end
+  - id: plan_edit
+    pattern: "plan_edit.py"
+    replaced_by: kt plan
+  - id: evidence_manifest
+    pattern: "evidence_manifest.py"
+    replaced_by: kt manifest
+
+# 可选诊断：不是流程默认动作，允许在正文出现，但必须标注「可选」。
+diagnostics:
+  - id: skill_gap
+    pattern: "skill_gap.py"
+    note: "技能闭包自检；不阻塞加载"
+  - id: ready_frontier
+    pattern: "ready_frontier.py"
+    note: "依赖就绪前沿；不要求每次更新后运行"

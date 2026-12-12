@@ -223,7 +223,7 @@ def render_plan_template(contract):
         [
             "### 验证工具",
             "",
-            "（结束前运行 `scripts/check_artifacts.py <Work/OC-target>`，把命令与输出贴在这里。）",
+            "（结束前运行 `kt check --stage end`，把命令与输出贴在这里。）",
             "",
             "## 下一步 3 个动作",
             "",

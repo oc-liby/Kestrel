@@ -23,11 +23,14 @@ from skill_meta import read_frontmatter as _read_frontmatter  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
 ROUTING_YAML = ROOT / "meta" / "routing.yaml"
+COMMANDS_YAML = ROOT / "meta" / "commands.yaml"
 
 BEGIN = "<!-- BEGIN GENERATED PREAMBLE -->"
 END = "<!-- END GENERATED PREAMBLE -->"
 BEGIN_GATES = "<!-- BEGIN GENERATED GATES -->"
 END_GATES = "<!-- END GENERATED GATES -->"
+BEGIN_COMMANDS = "<!-- BEGIN GENERATED COMMANDS -->"
+END_COMMANDS = "<!-- END GENERATED COMMANDS -->"
 
 
 def read_frontmatter(path):
@@ -297,6 +300,65 @@ def apply_gates(text, block):
     return new_text
 
 
+def load_commands(path=None):
+    """读取单一命令源并做结构校验；坏条目在生成期就失败。"""
+    path = pathlib.Path(path or COMMANDS_YAML)
+    if not path.is_file():
+        return None
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    entries = data.get("commands") or []
+    if not entries:
+        raise SystemExit("commands.yaml 没有 commands")
+    seen = set()
+    for item in entries:
+        for field in ("id", "action", "verb", "command", "summary"):
+            if not item.get(field):
+                raise SystemExit("commands.yaml 条目缺 %s: %r" % (field, item))
+        if item["id"] in seen:
+            raise SystemExit("commands.yaml id 重复: " + item["id"])
+        seen.add(item["id"])
+        if not str(item["command"]).startswith("kt "):
+            raise SystemExit(
+                "commands.yaml 默认命令必须以 kt 开头: " + item["id"])
+    return data
+
+
+def gen_commands_block(data):
+    """把 commands.yaml 渲染成 SKILL.md 的「统一入口」命令块。"""
+    if not data:
+        return None
+    lines = [
+        BEGIN_COMMANDS,
+        "> 本表由 `meta/commands.yaml` 生成（`tools/gen_router.py`），不要手改。",
+        "",
+        "| 动作 | 默认命令 | 说明 |",
+        "|---|---|---|",
+    ]
+    for item in data.get("commands") or []:
+        lines.append("| %s | `%s` | %s |" % (
+            item["action"],
+            str(item["command"]).replace("|", "\\|"),
+            str(item["summary"]).replace("|", "\\|")))
+    lines.append(END_COMMANDS)
+    return "\n".join(lines)
+
+
+def apply_commands(text, block):
+    """替换 entry SKILL.md 的生成命令块；缺 marker 视为布局漂移。"""
+    if not block:
+        return text
+    if BEGIN_COMMANDS not in text or END_COMMANDS not in text:
+        raise SystemExit(
+            "entry SKILL.md 缺少生成命令 marker: %s/%s"
+            % (BEGIN_COMMANDS, END_COMMANDS))
+    pattern = re.escape(BEGIN_COMMANDS) + r".*?" + re.escape(END_COMMANDS)
+    new_text = re.sub(pattern, lambda _match: block, text, flags=re.S)
+    if new_text == text and block not in text:
+        raise SystemExit(
+            "entry SKILL.md 的生成命令块无法替换（marker 不完整）")
+    return new_text
+
+
 def apply_preamble(text, block):
     if not block:
         return text
@@ -324,6 +386,8 @@ def main():
     routing = yaml.safe_load(ROUTING_YAML.read_text(encoding="utf-8"))
     skills = load_skills()
     costs = skill_costs()
+    commands_data = load_commands()
+    commands_block = gen_commands_block(commands_data)
     routing_md = gen_routing_md(skills, routing, costs)
     routing_json = gen_router_json(skills, routing, costs, routing["entry"])
 
@@ -346,6 +410,7 @@ def main():
         text = md.read_text(encoding="utf-8")
         if name == entry:
             new = apply_gates(text, gates)
+            new = apply_commands(new, commands_block)
         else:
             new = apply_preamble(text, gen_preamble(name))
         if new != text:
