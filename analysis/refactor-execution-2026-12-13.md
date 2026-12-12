@@ -2,7 +2,7 @@
 
 - 执行日期：2026-12-13
 - 基线：`pre-refactor-2026-12-13`（= `092a0f4`）
-- 交付 HEAD：`0f00ac1`（本地 master，未 push）
+- 交付 HEAD：`ef2e762`（本地 master，未 push）
 - 范围：治理层与工具链；授权体系（`constitution.md` / `roe.yaml` / L0–L4）、证据标准、知识正文未改
 - 依据：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`，并经六路只读审计对抗复核
 
@@ -31,6 +31,7 @@
 | `e751a42` | 实例级门禁提示、ingest 回滚、文档同步 |
 | `e55ff54` | 交付模式/文档检查测试、实例匹配硬化、执行报告 |
 | `0f00ac1` | 删除不可达的 findings.hash.verify，规则矩阵 57/57 |
+| `ef2e762` | manifest 忽略账本运行文件测试；覆盖率基线 83.5% |
 
 阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
 
@@ -63,10 +64,11 @@
 - 新增 `deliver [--freeze]`：结束审计 →（可选）冻结 → 报告，一次完成；审计 FAIL 时不生成报告。
 - 事件流与 `plan.md` 改为临时文件 + `fsync` + `os.replace`；表渲染失败时回滚事件；`ingest_entries` 同样回滚。
 - `SKILL.md` 把 audit/freeze/report 改为交付/交接模式，不再每轮强制。
+- 调用面变化：逐行循环去掉每次 `ready_frontier`（改为高风险节点可选）；加载前 `skill_gap` 改为可选；结束阶段从 `audit + check_artifacts + freeze + report` 降为 `deliver [--freeze]` + `check_artifacts`。
 
 ## 5. 阶段 2：删死路径、统一入口
 
-- 迁移 34 个旧 `lint` 用例到 `run_rules`，删除 `lint`/`lint_skeleton`/`check_v3_tables`/`check_env_map` 与死常量；`check_artifacts.py` 2283→1761 行（−522）。
+- 迁移 34 个旧 `lint` 用例到 `run_rules`，删除 `lint`/`lint_skeleton`/`check_v3_tables`/`check_env_map` 与死常量；`check_artifacts.py` 2283→1753 行（−530）。
 - 补回旧路径独有语义：`has_k8s` 的权限账本「当前层」触发、env-map 空状态与 negative 证据、K8s 假设/权限表真实表头。
 - 删除运行时不可达的 `findings.hash.verify` 规则（`--verify-hashes` 是独立入口），规则矩阵恢复 57/57 全量覆盖。
 - 表解析统一到 `shared/md_table.py`（`check_artifacts`/`import_scan`/`plan_edit` 共用）；`escape_cell` 幂等，修复 `\|` 双重转义；`import_scan` 预览与账本同为 13 列。
@@ -103,9 +105,9 @@
 | `make check` 条数 | 10 | 5 |
 | `make check` 耗时 | 约 4.9 s | 约 2.9 s |
 | `make check` 结果 | PASS | PASS |
-| `check_artifacts.py` | 2283 行 | 1761 行 |
-| 运行时脚本合计 | 6106 行 | 5790 行（另 shared/evidence 84 行） |
-| tools 脚本 | 17 个/2443 行 | 12 个/2319 行 |
+| `check_artifacts.py` | 2283 行 | 1753 行 |
+| 运行时脚本合计 | 6106 行 | 5793 行（另 shared/evidence 84 行） |
+| tools 脚本 | 17 个/2443 行 | 12 个/2321 行 |
 | 死路径 | lint 约 540 行 | 0 |
 | 表解析实现 | 4 份 | 1 份（shared） |
 | frontmatter 解析 | 2 份 | 1 份（skill_meta） |
@@ -122,6 +124,14 @@ python3 -m unittest discover -s tests -p "test_*.py"
 git diff --stat pre-refactor-2026-12-13..HEAD
 ```
 
+**真实 legacy 交战只读回放**（`/root/DSH/Work`，仅聚合计数，不引用目标内容）：
+29 个目录全部可解析、0 崩溃；27 个 legacy、2 个事件流；`--stage active` 下
+15 个 PASS、14 个 FAIL，共 33 条 fail、1829 条 warn。33 条 fail 中 29 条是
+`structure.section.required`（历史产物缺契约章节），3 条 `findings.evidence.exists`、
+1 条 `findings.confirmed.evidence`。结论：兼容层能解析历史产物，但**内容缺口仍会 FAIL**；
+是否把 legacy 的 `structure.section.required` 降为 WARN 需要 owner 决策（降级会掩盖
+真实的章节缺失，本次未擅自放宽）。
+
 ---
 
 ## 9. 未做项与残留风险
@@ -132,7 +142,7 @@ git diff --stat pre-refactor-2026-12-13..HEAD
 4. **Windows `msvcrt` 锁仍未实机验证；** CI 仅 Ubuntu。
 5. **知识层重复未删除**：secknowledge 33 个副本、intranet 整合文件、Web 三套入口仍保留正文；只修了索引与行数，删除需逐篇确认独有内容。
 6. **`check_skill_budget` 的行数预算不阻塞日常提交**，只在每周巡检；`[Sxx]` 已日常检查，行数漂移最多延迟一周发现。
-7. **无真实交战 dogfood。** 本次验收是单元/契约/端到端层面；实战命令数与失败率的变化需要在真实交战目录复测。
+7. **真实交战只做了只读回放，未做 before/after 命令数对比。** 29 个目录 0 崩溃，但 14 个在 active 阶段仍有 FAIL；实战命令数与失败率的变化需要在真实交战目录完整复测。
 8. **`ready_frontier` 仍是可选诊断**，SKILL/README 已改为「高风险节点或不确定前置时运行」；如果后续决定整删，需同时删除执行图生成链与 43 个用例。
 
 ## 10. 后续建议（按收益）

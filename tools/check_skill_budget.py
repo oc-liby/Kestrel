@@ -102,7 +102,7 @@ def main() -> None:
     if failures:
         print(f"FAIL: {len(failures)} issue(s)")
         sys.exit(1)
-    print(f"PASS: {total} files within budget; source IDs OK")
+    print(f"PASS: {total} files within budget")
     sys.exit(0)
 
 
