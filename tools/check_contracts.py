@@ -58,6 +58,8 @@ ARG_PATTERNS = [
 def check_links(root):
     """扫描 skills/**/*.md 的相对 .md 引用，返回断链 (文件, 引用)。"""
     skills = Path(root) / "skills"
+    if not skills.is_dir():
+        return []
     skill_names = {p.name for p in skills.iterdir() if p.is_dir()}
     bad = []
     for md in sorted(skills.rglob("*.md")):

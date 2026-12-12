@@ -2,7 +2,7 @@
 
 - 执行日期：2026-12-13
 - 基线：`pre-refactor-2026-12-13`（= `092a0f4`）
-- 交付 HEAD：`e751a42`（本地 master，未 push）
+- 交付 HEAD：`e55ff54`（本地 master，未 push）
 - 范围：治理层与工具链；授权体系（`constitution.md` / `roe.yaml` / L0–L4）、证据标准、知识正文未改
 - 依据：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`，并经六路只读审计对抗复核
 
@@ -14,7 +14,7 @@
 
 **冗余：按新增行宽口径约 55%，按高风险口径集中在 6 处**：4 份 Markdown 表解析、2 份 frontmatter 解析、3 套证据/哈希、4 条账本读取路径、6 层路由表达、检查器 540 行死路径。机械生成物（契约 JSON/schema/模板）不是冗余，不能删。
 
-**本次重构的取舍**：保留授权、行级账本、证据标准、58 条规则与 `_shared` 知识根；删除死路径与重复实现；把 `skill_gap`/`ready_frontier` 降为可选诊断；把审计/冻结/报告收进 `deliver`；修掉「按文档做反而错」的语义漂移。没有把「表」升为唯一真相，也没有强制 27/29 个无事件流的真实交战迁移。
+**本次重构的取舍**：保留授权、行级账本、证据标准、57 条规则与 `_shared` 知识根；删除死路径与重复实现；把 `skill_gap`/`ready_frontier` 降为可选诊断；把审计/冻结/报告收进 `deliver`；修掉「按文档做反而错」的语义漂移。没有把「表」升为唯一真相，也没有强制 27/29 个无事件流的真实交战迁移。
 
 ---
 
@@ -29,6 +29,7 @@
 | `605085f` | 阶段 3：工具链与入口收敛，`make check` 10→5 |
 | `2d936a9` | 知识层低风险：手工索引与行数漂移 |
 | `e751a42` | 实例级门禁提示、ingest 回滚、文档同步 |
+| `e55ff54` | 交付模式/文档检查测试、实例匹配硬化、执行报告 |
 
 阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
 
@@ -66,6 +67,7 @@
 
 - 迁移 34 个旧 `lint` 用例到 `run_rules`，删除 `lint`/`lint_skeleton`/`check_v3_tables`/`check_env_map` 与死常量；`check_artifacts.py` 2283→1761 行（−522）。
 - 补回旧路径独有语义：`has_k8s` 的权限账本「当前层」触发、env-map 空状态与 negative 证据、K8s 假设/权限表真实表头。
+- 删除运行时不可达的 `findings.hash.verify` 规则（`--verify-hashes` 是独立入口），规则矩阵恢复 57/57 全量覆盖。
 - 表解析统一到 `shared/md_table.py`（`check_artifacts`/`import_scan`/`plan_edit` 共用）；`escape_cell` 幂等，修复 `\|` 双重转义；`import_scan` 预览与账本同为 13 列。
 - frontmatter 解析统一到 `tools/skill_meta.py`，保留两侧错误呈现与退出码。
 - 证据/哈希统一到 `shared/evidence.py`：一个哈希实现、一种前缀格式（兼容裸 hex）、一个忽略清单；`evidence_manifest` 不再登记 `ledger.jsonl`/锁/报告；stamp/verify/manifest 全部走 `evidence/` 边界校验，拒绝 `..` 与绝对路径。
@@ -98,6 +100,7 @@
 | 覆盖率（语句） | 81.0% | 83.1% |
 | 覆盖率门槛 | 72 | 80 |
 | `make check` 条数 | 10 | 5 |
+| `make check` 耗时 | 约 4.9 s | 约 2.9 s |
 | `make check` 结果 | PASS | PASS |
 | `check_artifacts.py` | 2283 行 | 1761 行 |
 | 运行时脚本合计 | 6106 行 | 5790 行（另 shared/evidence 84 行） |

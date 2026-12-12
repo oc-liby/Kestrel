@@ -372,11 +372,6 @@ rules:
     detector: findings_evidence_exists
     stages: [active, end]
     severity: {active: fail, end: fail}
-  - id: findings.hash.verify
-    detector: findings_hash_verify
-    stages: [active, end]
-    severity: {active: warn, end: fail}
-    params: {opt_in: true}
   - id: findings.evidence_required
     detector: findings_evidence_required
     stages: [active, end]

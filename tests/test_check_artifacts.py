@@ -1565,8 +1565,6 @@ class RuleMatrixTest(unittest.TestCase):
     def test_every_rule_has_hit_and_silent_case(self):
         contract = check_artifacts.load_contract(check_artifacts.CONTRACT_PATH)
         for rule in contract["rules"]:
-            if rule["detector"] == "findings_hash_verify":
-                continue
             if "end" in rule["stages"]:
                 stage = "end"
             elif "active" in rule["stages"]:
