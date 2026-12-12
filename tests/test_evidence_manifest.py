@@ -73,6 +73,7 @@ class ManifestBuildTest(unittest.TestCase):
                     "evidence/ledger.jsonl": "{}\n",
                     "evidence/ledger.lock": "",
                     "evidence/ledger-report.md": "# report\n",
+                    "evidence/ledger.jsonl.bak-20260101": "{}\n",
                 },
             )
             manifest = evidence_manifest.build_manifest(work)
