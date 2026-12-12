@@ -807,6 +807,27 @@ class ContractFrameworkTest(unittest.TestCase):
             _fails, warns = check_artifacts.run_rules(ctx)
         self.assertIn("structure.k8s.artifacts", {w.rule_id for w in warns})
 
+    def test_check_tmp_warning_is_visible(self):
+        """--check-tmp 的独有告警不能被 main 过滤。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.make_work(tmp, build_active_plan())
+            argv = ["check_artifacts.py", "--check-tmp", "--json", str(work)]
+            out = io.StringIO()
+            with mock.patch.object(sys, "argv", argv), \
+                 mock.patch.object(
+                     check_artifacts, "run_rules", return_value=([], [])), \
+                 mock.patch.object(
+                     check_artifacts, "scan_tmp_files",
+                     return_value=["临时目录有较新文件: /tmp/x"]):
+                with contextlib.redirect_stdout(out):
+                    code = check_artifacts.main()
+        self.assertEqual(code, 0)
+        payload = json.loads(out.getvalue())
+        self.assertIn(
+            "products.tmp.scan",
+            {item["rule_id"] for item in payload["warnings"]},
+        )
+
     def test_active_pending_review_is_warn(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = self.make_work(tmp, build_active_plan())

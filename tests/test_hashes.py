@@ -69,6 +69,27 @@ class HashTest(unittest.TestCase):
         issues = ca.verify_hashes(str(self.work))
         self.assertTrue(any("越界" in i for i in issues), issues)
 
+    def test_stamp_rejects_ledger_runtime_file(self):
+        (self.work / "evidence" / "ledger.jsonl").write_text(
+            "{}\n", encoding="utf-8")
+        (self.work / "findings.md").write_text(
+            "## F-001 test — confirmed\n"
+            "- 证据：evidence/ledger.jsonl\n- 状态：confirmed\n",
+            encoding="utf-8",
+        )
+        issues = ca.stamp_hashes(str(self.work))
+        self.assertTrue(any("不能作为证据" in i for i in issues), issues)
+
+    def test_verify_rejects_ledger_runtime_file(self):
+        digest = "sha256:" + "0" * 64
+        (self.work / "findings.md").write_text(
+            "## F-001 test — confirmed\n"
+            "- 证据哈希：%s（evidence/ledger.jsonl）\n" % digest,
+            encoding="utf-8",
+        )
+        issues = ca.verify_hashes(str(self.work))
+        self.assertTrue(any("不能作为证据" in i for i in issues), issues)
+
     def test_approvals_chain(self):
         body = "### A-001 2026-11-26T10:00:00Z\n\n- 操作：test\n- prev: genesis\n"
         digest = "sha256:" + hashlib.sha256(("genesis" + body).encode("utf-8")).hexdigest()
