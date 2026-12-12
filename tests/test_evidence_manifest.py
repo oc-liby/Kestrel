@@ -63,6 +63,22 @@ class ManifestBuildTest(unittest.TestCase):
                 manifest["entries"][0]["sha256"].startswith("sha256:")
             )
 
+    def test_manifest_excludes_ledger_runtime_files(self):
+        """账本事件流/锁/报告是运行产物，不是交战证据。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(
+                tmp,
+                {
+                    "evidence/src/a.txt": "a\n",
+                    "evidence/ledger.jsonl": "{}\n",
+                    "evidence/ledger.lock": "",
+                    "evidence/ledger-report.md": "# report\n",
+                },
+            )
+            manifest = evidence_manifest.build_manifest(work)
+        paths = [entry["path"] for entry in manifest["entries"]]
+        self.assertEqual(paths, ["evidence/src/a.txt"])
+
     def test_manifest_excludes_itself(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp, {"evidence/src/a.txt": "a\n"})
