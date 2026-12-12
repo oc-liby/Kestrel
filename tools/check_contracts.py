@@ -9,6 +9,7 @@ import argparse
 import re
 import sys
 import pathlib
+from pathlib import Path
 
 try:
     import yaml
@@ -30,6 +31,134 @@ def parse_frontmatter(path):
     """返回 (frontmatter dict | None, 错误信息 | None)。"""
     text = path.read_text(encoding="utf-8")
     return parse_frontmatter_text(text)
+
+
+# --- 文档断链 / SKILL.md 位置参数 / 来源 ID 校验 -------------------------
+# 原先由 check_links.py、check_skill_args.py、check_skill_budget.py 分别执行；
+# 合并后仍保留全量 skills/**/*.md 扫描范围与逐项错误定位。
+
+PRODUCT_NAMES = {
+    "plan.md", "findings.md", "notes.md", "approvals.md", "cleanup.md",
+    "challenges.md", "report.md", "env-map.md",
+}
+EXTERNAL_DOCS = {
+    "CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md",
+    "docs/README.md", "README.md", "SKILL.md",
+}
+ARG_PATTERNS = [
+    re.compile(r"\$[1-9](?![0-9])"),
+    re.compile(r"\$@"),
+    re.compile(r"\$ARGUMENTS(?![A-Za-z0-9_])"),
+    re.compile(r"\$\{[1-9](?:\}|:)"),
+    re.compile(r"\$\{@\}"),
+    re.compile(r"\$\{ARGUMENTS\}"),
+]
+
+
+def check_links(root):
+    """扫描 skills/**/*.md 的相对 .md 引用，返回断链 (文件, 引用)。"""
+    skills = Path(root) / "skills"
+    skill_names = {p.name for p in skills.iterdir() if p.is_dir()}
+    bad = []
+    for md in sorted(skills.rglob("*.md")):
+        try:
+            text = md.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        refs = []
+        for match in re.finditer(r"`([^`\n]+?\.md)`", text):
+            refs.append(match.group(1).strip())
+        for match in re.finditer(r"\]\(([^)\s]+?\.md)(?:#[^)]*)?\)", text):
+            refs.append(match.group(1).strip())
+        for rel in refs:
+            if not rel or rel.startswith(("http", "/", "~")):
+                continue
+            if " " in rel or "*" in rel or "<" in rel or ">" in rel:
+                continue
+            if rel in EXTERNAL_DOCS or rel.split("/")[-1] in PRODUCT_NAMES:
+                continue
+            parts = rel.split("/")
+            checkable = (
+                rel.startswith(("../", "./"))
+                or parts[0] in skill_names
+                or (parts[0] == "references" and md.parent.name == "references")
+            )
+            if not checkable:
+                continue
+            target = (md.parent / rel).resolve()
+            if not target.exists():
+                bad.append((str(md.relative_to(root)), rel))
+    return bad
+
+
+def check_skill_args(root):
+    """检查 skills/*/SKILL.md 中的 shell 位置参数占位符。"""
+    skills = Path(root) / "skills"
+    if not skills.is_dir():
+        return [("skills", 0, "", "skills 目录不存在，检查未执行")]
+    issues = []
+    for path in sorted(skills.glob("*/SKILL.md")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            issues.append((str(path.relative_to(root)), 0, "", str(exc)))
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for pattern in ARG_PATTERNS:
+                match = pattern.search(line)
+                if match:
+                    issues.append((
+                        str(path.relative_to(root)), lineno,
+                        match.group(0), line.strip(),
+                    ))
+                    break
+    return issues
+
+
+def check_source_ids(root):
+    """校验每个含 references/sources/*.md 的技能内 [Sxx] 引用。"""
+    issues = []
+    skills = Path(root) / "skills"
+    if not skills.is_dir():
+        return issues
+    for skill_dir in sorted(p for p in skills.iterdir() if p.is_dir()):
+        src_dir = skill_dir / "references" / "sources"
+        if not src_dir.is_dir():
+            continue
+        known = set()
+        for path in src_dir.glob("*.md"):
+            known |= set(re.findall(
+                r"\| (S\d{2}) \|", path.read_text(encoding="utf-8")))
+        targets = [skill_dir / "SKILL.md"]
+        refs_dir = skill_dir / "references"
+        if refs_dir.is_dir():
+            targets.extend(refs_dir.rglob("*.md"))
+        for path in targets:
+            if not path.is_file() or src_dir in path.parents:
+                continue
+            refs = set(re.findall(
+                r"\[(S\d{2})\]", path.read_text(encoding="utf-8")))
+            for ref in sorted(refs - known):
+                issues.append("%s:%s" % (path.relative_to(skill_dir), ref))
+    return issues
+
+
+def check_reference_indexes(root):
+    """校验大 reference 的 TOC 与各技能 references/INDEX.md 是否最新。"""
+    import gen_reference_index
+    import reference_index
+
+    root = Path(root)
+    issues = ["TOC: " + item for item in reference_index.check(root)]
+    expected = gen_reference_index.build_expected(root / "skills")
+    for path, text in expected.items():
+        try:
+            current = path.read_text(encoding="utf-8")
+        except OSError:
+            current = None
+        if current != text:
+            issues.append("INDEX: %s 不是最新" % path.relative_to(root))
+    return issues
 
 
 def collect():
@@ -272,6 +401,14 @@ def main():
                     help="跨技能引用也计入 FAIL（全下沉后 CI 已启用）")
     ap.add_argument("--lenient-graph", action="store_true",
                     help="consumes 断链只 WARN（分批落地用，CI 不启用）")
+    ap.add_argument("--skip-links", action="store_true",
+                    help="跳过 skills/**/*.md 断链检查")
+    ap.add_argument("--skip-skill-args", action="store_true",
+                    help="跳过 SKILL.md 位置参数占位符检查")
+    ap.add_argument("--skip-source-ids", action="store_true",
+                    help="跳过 references/sources 的 [Sxx] 来源校验")
+    ap.add_argument("--skip-reference-index", action="store_true",
+                    help="跳过 TOC 与 references/INDEX.md 校验")
     args = ap.parse_args()
 
     metas, issues = collect()
@@ -296,6 +433,20 @@ def main():
             print("WARN: %d 处跨技能直接引用（全下沉后应为 0；CI 使用 --strict-refs）" % len(refs))
             for n, rel in refs[:8]:
                 print("  - %s -> %s" % (n, rel))
+
+    if not args.skip_links:
+        for file, rel in check_links(ROOT):
+            issues.append("断链: %s -> %s" % (file, rel))
+    if not args.skip_skill_args:
+        for file, line, match, text in check_skill_args(ROOT):
+            issues.append("SKILL 位置参数: %s:%s %s（%s）"
+                          % (file, line, match, text[:80]))
+    if not args.skip_source_ids:
+        for item in check_source_ids(ROOT):
+            issues.append("来源 ID 断链: " + item)
+    if not args.skip_reference_index:
+        for item in check_reference_indexes(ROOT):
+            issues.append(item)
 
     if issues:
         print("FAIL: %d issue(s)" % len(issues))

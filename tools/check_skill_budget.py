@@ -6,7 +6,6 @@
 """
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
@@ -76,24 +75,6 @@ POST_CAPS = {
 }
 
 
-def check_source_ids() -> list[str]:
-    """校验技能内所有 [Sxx] 引用都能在 references/sources/ 找到。"""
-    src_dir = SKILL / "references" / "sources"
-    known: set[str] = set()
-    for path in src_dir.glob("*.md"):
-        known |= set(re.findall(r"\| (S\d{2}) \|", path.read_text(encoding="utf-8")))
-
-    missing: list[str] = []
-    targets = [SKILL / "SKILL.md", *(SKILL / "references").rglob("*.md")]
-    for path in targets:
-        if src_dir in path.parents:
-            continue
-        refs = set(re.findall(r"\[(S\d{2})\]", path.read_text(encoding="utf-8")))
-        for ref in sorted(refs - known):
-            missing.append(f"{path.relative_to(SKILL)}:{ref}")
-    return missing
-
-
 def main() -> None:
     failures = []
     total = 0
@@ -118,13 +99,6 @@ def main() -> None:
             print(f"{status:4} {lines:4}/{cap:<4} {label}")
             if lines > cap:
                 failures.append(label)
-    broken = check_source_ids()
-    if broken:
-        print("BROKEN SOURCE IDS:")
-        for item in broken:
-            print(f"  {item}")
-        failures.extend(broken)
-
     if failures:
         print(f"FAIL: {len(failures)} issue(s)")
         sys.exit(1)

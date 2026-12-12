@@ -38,72 +38,20 @@ python tools/check_artifacts.py --check-tmp Work/OC-<target>
 
 退出码：`0` = 结构 PASS，`1` = FAIL，`2` = 参数错误。
 
-## skill_gap.py（薄封装）
+## 运行时脚本（不在 tools/）
 
-运行时实现在 `skills/pentest-flow/scripts/skill_gap.py`。给定闭包信号或技能名，
-对照 `routing.generated.json` 与 `Work/OC-<target>/plan.md` 计算缺哪些技能、
-哪些数据前置未具备。只读，不修改产物。
+账本、技能缺口、就绪前沿与 CVE 查询的实现在技能目录，随技能安装；仓库不保留薄封装：
 
 ```bash
-python3 tools/skill_gap.py --signal web --work Work/OC-<target>
-python3 tools/skill_gap.py --skill exploitation --work Work/OC-<target>
-python3 tools/skill_gap.py --signal web --work Work/OC-<target> --json
+python3 skills/pentest-flow/scripts/ledger.py add --work Work/OC-<target> ...
+python3 skills/pentest-flow/scripts/skill_gap.py --signal web --work Work/OC-<target>
+python3 skills/pentest-flow/scripts/ready_frontier.py --work Work/OC-<target>
+python3 skills/cve-triage/scripts/query_cve.py --component openwebui --version 0.5.0
 ```
 
-退出码：`0` = 无缺口，`1` = 有缺口，`2` = 参数/文件错误。
-
-## ledger.py（薄封装）
-
-运行时实现在 `skills/pentest-flow/scripts/ledger.py`。账本工作台：行级技能门禁、
-WIP/暂停控制、焦点与下一步。`evidence/ledger.jsonl` 事件流是唯一真相源；`plan.md` 的账本/技能表由重放生成。
-
-```bash
-python3 tools/ledger.py add --work Work/OC-<target> --asset ... --port ... \
-  --endpoint ... --category auth_bypass
-python3 tools/ledger.py start --work Work/OC-<target> --row '#1'
-python3 tools/ledger.py pause --work Work/OC-<target> --row '#1' \
-  --reason "..." --resume "..."
-python3 tools/ledger.py result --work Work/OC-<target> --row '#1' \
-  --status negative --evidence evidence/src/x.txt --note "..."
-python3 tools/ledger.py skill --work Work/OC-<target> \
-  --name web-pentest --signal "HTTP 响应"
-python3 tools/ledger.py focus --work Work/OC-<target> --write
-python3 tools/ledger.py next --work Work/OC-<target>
-python3 tools/ledger.py render --work Work/OC-<target> --check
-python3 tools/ledger.py import --work Work/OC-<target>
-```
-
-账本与技能加载由 `evidence/ledger.jsonl` 重放生成；`render --check` 检测表与事件流不一致。写入使用跨进程锁（`evidence/ledger.lock`）串行化；`repair` 诊断事件流，`repair --fix` 只截断文件末尾的单个坏行（先备份）。
-`import` 用于把旧产物表初始化为事件流。
-
-```bash
-python3 tools/ledger.py audit --work Work/OC-<target> --stage active
-python3 tools/ledger.py audit --work Work/OC-<target> --stage end --json
-python3 tools/ledger.py report --work Work/OC-<target>
-python3 tools/ledger.py freeze --work Work/OC-<target>
-```
-
-`audit` 检查 testing/untested 清零、技能加载时序、证据存在与哈希、事件哈希链、
-freeze 完整性、孤儿证据、覆盖清单一致性、假设 testing、findings 证据；`report` 生成
-`evidence/ledger-report.md`；`freeze` 在用户确认结束后冻结受保护章节，之后拒绝写账本。
-退出码：`0` = 无 FAIL，`1` = 有 FAIL。
-
-退出码：`0` = 成功，`1` = 校验拒绝，`2` = 参数/文件错误。
-
-## ready_frontier.py（薄封装）
-
-运行时实现在 `skills/pentest-flow/scripts/ready_frontier.py`。读取
-`execution-graph.generated.json`、`plan.md`、`env-map.md` 与 `roe.yaml`，输出就绪/阻塞/
-已完成动作、实例展开与速率分片。只读，不修改产物。
-
-```bash
-python3 tools/ready_frontier.py --work Work/OC-<target>
-python3 tools/ready_frontier.py --work Work/OC-<target> --json
-python3 tools/ready_frontier.py --work Work/OC-<target> --group per_endpoint
-```
-
-退出码：`0` = 有就绪动作，`1` = 无就绪动作，`2` = 参数/文件错误。
-授权判定不在这里：`approval` 只标注「仍需宪法 §5 流程」。
+`skill_gap.py` 与 `ready_frontier.py` 是可选诊断，不进入默认强制流程；
+`ledger.py` 的审计/冻结/报告已收进 `deliver` 交付模式。删除仓库薄封装后，
+只剩 `tools/check_artifacts.py` 一个 runpy 转发壳（有子进程测试消费者）。
 
 ## new_engagement.py
 
@@ -140,13 +88,17 @@ python3 skills/pentest-flow/scripts/plan_edit.py set-row \
 
 ## check_skill_budget.py
 
-检查 `skills/ai-mcp-security` 与 `skills/post-exploitation` 新增参考文件的行数预算，并校验 `[Sxx]` 来源 ID 是否有断链。
+检查 `skills/ai-mcp-security`、`skills/post-exploitation`、`skills/k8s-container`、
+`skills/tls-attacks` 与 `_shared/host` 参考文件的行数预算。属于内容策展工具，
+不阻塞日常提交，也不在 `make check` 中；`[Sxx]` 来源校验已并入
+`check_contracts.py`，日常 CI 仍会检查来源断链。
 
 ```bash
-python tools/check_skill_budget.py
+make budget
+# 等价于 python tools/check_skill_budget.py
 ```
 
-退出码：`0` = PASS，`1` = 超预算或文件缺失。
+退出码：`0` = PASS，`1` = 超预算或文件缺失。CI 每周巡检会运行一次。
 
 ## gen_router.py
 
@@ -172,31 +124,29 @@ python tools/gen_graph.py --dry-run
 
 ## check_contracts.py
 
-校验 26 个技能 frontmatter 的必填字段、`entry` 唯一、`requires` 无环且指向存在、`consumes`/`produces` 词表与断链、`closure_seeds` 闭包非空、`minimal_set` 落在闭包内、`data_producers` 键值合法；跨技能直接引用按 `requires` 声明放行，其余在 `--strict-refs` 下 FAIL（CI 已启用）。分批落地时 `--lenient-graph` 可把断链降级为 WARN，CI 不使用。
+校验 26 个技能 frontmatter 的必填字段、`entry` 唯一、`requires` 无环且指向存在、`references_skills` 指向存在、`consumes`/`produces` 词表与断链、`closure_seeds` 闭包非空、`data_producers` 键值合法；跨技能直接引用按 `requires`/`references_skills` 声明放行，其余在 `--strict-refs` 下 FAIL（CI 已启用）。同时执行断链、SKILL 位置参数、来源 ID、TOC 与 references/INDEX 校验。分批落地时 `--lenient-graph` 可把断链降级为 WARN，CI 不使用。
 
 ```bash
 python tools/check_contracts.py
 python tools/check_contracts.py --strict-refs   # P2 后
 ```
 
-## check_links.py
+## check_contracts 内置的文档检查
 
-扫描 `skills/**/*.md` 中的相对 `.md` 引用（反引号与 Markdown 链接），输出断链；跳过 URL、通配符、产物名与外部示例。
+`check_contracts.py --strict-refs` 现在同时执行：
+
+- `skills/**/*.md` 相对 `.md` 引用断链检查（原 `check_links.py`）；
+- `skills/*/SKILL.md` 的 shell 位置参数占位符检查（原 `check_skill_args.py`）；
+- 每个含 `references/sources/*.md` 技能的 `[Sxx]` 来源断链检查；
+- 大 reference 的 `## 目录`（TOC）与 `references/INDEX.md` 时效检查。
+
+失败信息带 `断链:` / `SKILL 位置参数:` / `来源 ID 断链:` / `TOC:` / `INDEX:` 前缀，便于定位。
+如需单独跳过某一类，使用 `--skip-links`、`--skip-skill-args`、`--skip-source-ids`、
+`--skip-reference-index`。
 
 ```bash
-python tools/check_links.py
+python tools/check_contracts.py --strict-refs
 ```
-
-## check_skill_args.py
-
-检查 `skills/*/SKILL.md` 中的 shell 位置参数占位符（`$1`–`$9`、`$@`、`$ARGUMENTS` 及其 `${...}` 变体）。技能加载时这些写法会被用户传入的 args 替换，污染示例命令；`references/**` 按需读取，不检查。
-
-```bash
-python tools/check_skill_args.py
-python tools/check_skill_args.py --json
-```
-
-命中时改写成等价且不含占位符的写法（如 `tr -s ' ' | cut -d' ' -f1-3`），或把含参数的示例移到 `references/`。仓库缺少 `skills/` 目录、或文件无法读取/不是 UTF-8 时同样以非零退出，错误项会出现在 `--json` 的 `issues` 中（`kind` 为 `root`/`io`/`decode`）。
 
 ## reference_index.py
 
@@ -228,15 +178,15 @@ python tools/build_index.py
 python tools/build_index.py --check
 ```
 
-## query_cve.py
+## query_cve（运行时脚本）
 
-离线查询 CVE（零依赖，读 JSON 索引）。技能内实现在 `skills/cve-triage/scripts/query_cve.py`，仓库内 `tools/query_cve.py` 是薄封装。
+离线查询 CVE（零依赖，读 JSON 索引）。实现随技能安装：
 
 ```bash
-python tools/query_cve.py --component 9router --version 0.5.0
-python tools/query_cve.py --component openwebui --version 0.5.0 --json
-python tools/query_cve.py --cve CVE-2025-55182
-python tools/query_cve.py --list-components
+python3 skills/cve-triage/scripts/query_cve.py --component 9router --version 0.5.0
+python3 skills/cve-triage/scripts/query_cve.py --component openwebui --version 0.5.0 --json
+python3 skills/cve-triage/scripts/query_cve.py --cve CVE-2025-55182
+python3 skills/cve-triage/scripts/query_cve.py --list-components
 ```
 
 ## check_data.py
@@ -264,7 +214,8 @@ python3 -m unittest discover -s tests -p "test_*.py" -v
 make test       # 全量单元测试
 make coverage   # 覆盖率 + 门槛检查
 make lint       # ruff
-make check      # 生成物 / 契约 / 链接 / 数据校验
+make check      # 生成物 / 契约 / 文档 / 索引 / 数据校验（5 条）
+make budget     # 内容策展行数预算（夜间/手动）
 ```
 
 ## 常见误读

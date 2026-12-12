@@ -101,6 +101,17 @@ class DocsConsistencyTest(unittest.TestCase):
         self.assertIn("artifact-contract.json", text)
         self.assertIn("artifact-contract.yaml", text)
 
+    def test_documented_tools_commands_exist(self):
+        """README 中 `python tools/<x>.py` 必须指向真实文件。"""
+        missing = []
+        for path in (ROOT / "README.md", ROOT / "tools" / "README.md"):
+            text = read(path)
+            for match in re.finditer(r"python3? tools/([A-Za-z0-9_]+\.py)", text):
+                target = ROOT / "tools" / match.group(1)
+                if not target.is_file():
+                    missing.append("%s -> %s" % (path.name, match.group(1)))
+        self.assertEqual(missing, [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

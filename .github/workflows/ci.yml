@@ -7,9 +7,14 @@ on:
     # 每周一巡检，捕捉依赖与上游环境漂移
     - cron: "0 3 * * 1"
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         python-version: ["3.11", "3.12"]
@@ -19,19 +24,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
 
       - name: Install dev dependencies
         run: pip install -r requirements-dev.txt
 
+      # lint/check 与 Python 版本无关，只在 3.12 跑一次
       - name: Lint
+        if: matrix.python-version == '3.12'
         run: make lint
 
       - name: Consistency checks
+        if: matrix.python-version == '3.12'
         run: make check
 
+      # 3.12 由 coverage 跑测试；3.11 单独跑全量测试矩阵
       - name: Unit tests
+        if: matrix.python-version == '3.11'
         run: make test
 
       - name: Coverage
         if: matrix.python-version == '3.12'
         run: make coverage
+
+      # 内容策展预算只在每周巡检跑，不阻塞日常提交
+      - name: Skill budget
+        if: github.event_name == 'schedule' && matrix.python-version == '3.12'
+        run: make budget

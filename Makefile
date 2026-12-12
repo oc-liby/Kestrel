@@ -5,14 +5,12 @@ PYTHON ?= python3
 ifeq ($(wildcard .venv/bin/ruff),)
 RUFF := ruff
 COVERAGE := coverage
-PRECOMMIT := pre-commit
 else
 RUFF := .venv/bin/ruff
 COVERAGE := .venv/bin/coverage
-PRECOMMIT := .venv/bin/pre-commit
 endif
 
-.PHONY: all test coverage lint check hooks
+.PHONY: all test coverage lint check budget
 
 all: lint check test
 
@@ -26,17 +24,14 @@ coverage:
 lint:
 	$(RUFF) check tools tests
 
+# 5 条阻塞检查：生成物、契约/文档/索引、数据完整性
 check:
 	$(PYTHON) tools/gen_router.py --check
 	$(PYTHON) tools/gen_graph.py --check
 	$(PYTHON) tools/gen_artifacts.py --check
 	$(PYTHON) tools/check_contracts.py --strict-refs
-	$(PYTHON) tools/check_links.py
-	$(PYTHON) tools/check_skill_args.py
-	$(PYTHON) tools/reference_index.py --check
-	$(PYTHON) tools/gen_reference_index.py --check
 	$(PYTHON) tools/check_data.py --check
-	$(PYTHON) tools/check_skill_budget.py
 
-hooks:
-	$(PRECOMMIT) run --all-files
+# 内容策展预算：不阻塞日常提交，供夜间/手动运行
+budget:
+	$(PYTHON) tools/check_skill_budget.py

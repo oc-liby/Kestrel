@@ -7,10 +7,6 @@ source =
 # 薄封装只做 runpy/转发，实际执行发生在子进程，不纳入统计
 omit =
     tools/check_artifacts.py
-    tools/query_cve.py
-    tools/skill_gap.py
-    tools/ready_frontier.py
-    tools/ledger.py
     # 无单元测试、仅在 CI 中直接执行的校验/构建脚本
     tools/build_index.py
     tools/check_data.py
@@ -20,5 +16,5 @@ omit =
 show_missing = True
 skip_covered = False
 precision = 1
-# 当前基线 73.0%（2026-12-04）；门槛 72，只升不降
-fail_under = 72
+# 当前基线 83.1%（2026-12-13，删除 lint 死路径后）；门槛 80，只升不降
+fail_under = 80
