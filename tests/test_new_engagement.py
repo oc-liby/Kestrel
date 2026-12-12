@@ -36,7 +36,8 @@ class NewEngagementTest(unittest.TestCase):
                 self.assertTrue((work / name).is_file(), name)
             for name in ("scripts", "src", "tokens"):
                 self.assertTrue((work / "evidence" / name).is_dir(), name)
-            self.assertTrue((work / "evidence" / "ledger.jsonl").is_file())
+            # 空事件流会与「无流」混淆；骨架不预创建 ledger.jsonl。
+            self.assertFalse((work / "evidence" / "ledger.jsonl").exists())
             text = (work / "plan.md").read_text(encoding="utf-8")
             for placeholder in ("{{TARGET}}", "{{DATE}}", "{{TIME}}"):
                 self.assertNotIn(placeholder, text)

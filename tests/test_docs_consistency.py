@@ -75,6 +75,32 @@ class DocsConsistencyTest(unittest.TestCase):
         self.assertIn("不自动升级", text)
         self.assertIn("--stage active", text)
 
+    def test_skill_gates_match_generated_routing(self):
+        """SKILL.md 的生成门禁块必须与 routing.generated.md 的强制门禁一致。"""
+        skill = read(PENTEST / "SKILL.md")
+        begin = "<!-- BEGIN GENERATED GATES -->"
+        end = "<!-- END GENERATED GATES -->"
+        self.assertIn(begin, skill)
+        block = skill.split(begin, 1)[1].split(end, 1)[0]
+        gates = re.findall(r"`([a-z0-9][a-z0-9-]*)`", block)
+
+        routing = read(PENTEST / "references" / "routing.generated.md")
+        section = routing.split("## 强制门禁", 1)[1].split("\n## ", 1)[0]
+        mandatory = re.findall(r"\|\s*`([a-z0-9][a-z0-9-]*)`\s*\|", section)
+        self.assertEqual(gates, mandatory)
+
+    def test_skill_contract_version_is_current(self):
+        text = read(PENTEST / "SKILL.md")
+        self.assertNotIn("artifact_contract: 2", text)
+        self.assertNotIn("contract_version: 2", text)
+        self.assertIn("artifact_contract: 3", text)
+        self.assertIn("contract_version: 3", text)
+
+    def test_skill_points_to_runtime_contract(self):
+        text = read(PENTEST / "SKILL.md")
+        self.assertIn("artifact-contract.json", text)
+        self.assertIn("artifact-contract.yaml", text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -138,7 +138,7 @@ def render_plan_template(contract):
         "",
         "- 生成时间：{{DATE}} {{TIME}}",
         "- 授权规则：`roe.yaml`",
-        "- 格式规范：技能内 artifact-schema（产物格式唯一权威）",
+        "- 格式规范：运行时契约 `references/artifact-contract.json`（唯一手写源 `meta/artifact-contract.yaml`；`artifact-schema.md` 为生成摘要）",
         "",
     ]
 

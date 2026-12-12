@@ -61,6 +61,10 @@ def collect():
         if not isinstance(requires, list):
             issues.append("%s: requires 必须是列表" % d.name)
             requires = []
+        references_skills = meta.get("references_skills") or []
+        if not isinstance(references_skills, list):
+            issues.append("%s: references_skills 必须是列表" % d.name)
+            references_skills = []
         triggers = meta.get("triggers")
         if not isinstance(triggers, list):
             issues.append("%s: triggers 必须是列表" % d.name)
@@ -77,6 +81,7 @@ def collect():
         metas[d.name] = {
             "meta": meta,
             "requires": requires,
+            "references_skills": references_skills,
             "triggers": triggers,
             "text": md.read_text(encoding="utf-8"),
         }
@@ -101,6 +106,11 @@ def check_graph(metas, issues):
         for r in v["requires"]:
             if r not in metas:
                 issues.append("%s: requires 指向不存在的技能 %s" % (n, r))
+        for r in v.get("references_skills") or []:
+            if r not in metas:
+                issues.append(
+                    "%s: references_skills 指向不存在的技能 %s" % (n, r)
+                )
 
     # 环检测（DFS 三色）
     color = {}
@@ -273,7 +283,8 @@ def scan_cross_refs(metas, entry):
                 if not m2:
                     continue
                 target = m2.group(1)
-                if target in metas and target not in (n, entry) and target not in v["requires"]:
+                allowed = set(v["requires"]) | set(v.get("references_skills") or [])
+                if target in metas and target not in (n, entry) and target not in allowed:
                     hits.append((n, rel))
     return hits
 

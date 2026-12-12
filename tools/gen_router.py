@@ -25,6 +25,8 @@ ROUTING_YAML = ROOT / "meta" / "routing.yaml"
 
 BEGIN = "<!-- BEGIN GENERATED PREAMBLE -->"
 END = "<!-- END GENERATED PREAMBLE -->"
+BEGIN_GATES = "<!-- BEGIN GENERATED GATES -->"
+END_GATES = "<!-- END GENERATED GATES -->"
 
 
 def read_frontmatter(path):
@@ -300,6 +302,40 @@ def gen_preamble(name):
     )
 
 
+def gen_gates(routing, skills):
+    """把 routing.yaml 的 mandatory 列表渲染进 entry SKILL.md。
+
+    手写门禁曾与 routing.mandatory 漂移（8 vs 9，缺 intranet）；
+    生成块让「信号 → 强制技能」只有一份源。
+    """
+    lines = [BEGIN_GATES]
+    entry = routing.get("entry")
+    for index, name in enumerate(routing.get("mandatory") or [], 1):
+        if name not in skills:
+            raise SystemExit("mandatory 技能不存在: %s" % name)
+        if name == entry:
+            continue
+        triggers = skills[name].get("metadata", {}).get("triggers") or []
+        if not triggers:
+            raise SystemExit("mandatory 技能缺 triggers: %s" % name)
+        lines.append(
+            "%d. %s → 必须先加载 `%s`。" % (index, triggers[0], name)
+        )
+    lines.append(END_GATES)
+    return "\n".join(lines)
+
+
+def apply_gates(text, block):
+    """替换 entry SKILL.md 的生成门禁块；缺 marker 视为布局漂移。"""
+    if not block:
+        return text
+    pattern = re.escape(BEGIN_GATES) + r".*?" + re.escape(END_GATES)
+    if BEGIN_GATES not in text:
+        raise SystemExit("entry SKILL.md 缺少生成门禁 marker: %s/%s"
+                         % (BEGIN_GATES, END_GATES))
+    return re.sub(pattern, block, text, flags=re.S)
+
+
 def apply_preamble(text, block):
     if not block:
         return text
@@ -342,11 +378,15 @@ def main():
         changes.append(json_path)
 
     preambles = {}
+    entry = routing["entry"]
+    gates = gen_gates(routing, skills)
     for name in skills:
         md = SKILLS / name / "SKILL.md"
         text = md.read_text(encoding="utf-8")
-        block = gen_preamble(name)
-        new = apply_preamble(text, block)
+        if name == entry:
+            new = apply_gates(text, gates)
+        else:
+            new = apply_preamble(text, gen_preamble(name))
         if new != text:
             preambles[md] = new
             changes.append(md)

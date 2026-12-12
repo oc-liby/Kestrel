@@ -11,10 +11,14 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_contracts as cc  # noqa: E402
 
 
-def make_skill(root: Path, name: str, entry=False, requires="[pentest-flow]", triggers=True):
+def make_skill(root: Path, name: str, entry=False, requires="[pentest-flow]", triggers=True,
+               references_skills=None):
     d = root / "skills" / name
     d.mkdir(parents=True)
     trig = '  triggers:\n    - "test signal"\n' if triggers else "  triggers: []\n"
+    refs = ""
+    if references_skills:
+        refs = "  references_skills: [%s]\n" % ", ".join(references_skills)
     fm = (
         "---\n"
         f"name: {name}\n"
@@ -23,6 +27,7 @@ def make_skill(root: Path, name: str, entry=False, requires="[pentest-flow]", tr
         '  version: "0.1.0"\n'
         f"  entry: {'true' if entry else 'false'}\n"
         f"  requires: {requires}\n"
+        f"{refs}"
         f"{trig}"
         '  layer: "skill"\n'
         '  risk: "low"\n'
@@ -69,6 +74,21 @@ class ContractsTest(unittest.TestCase):
         issues, refs = self.run_check(build)
         self.assertTrue(refs, "应检出跨技能引用")
         self.assertTrue([i for i in issues if "跨技能引用" in i], issues)
+
+    def test_references_skills_allows_cross_ref_without_load_prereq(self):
+        """references_skills 是引用白名单，不进入 requires 加载闭包。"""
+        def build(root):
+            make_skill(root, "pentest-flow", entry=True, requires="[]")
+            a = make_skill(root, "web", references_skills=["other"])
+            make_skill(root, "other")
+            refs = a / "references"
+            refs.mkdir()
+            (refs / "note.md").write_text(
+                "see `../../other/references/x.md`\n", encoding="utf-8"
+            )
+        issues, refs = self.run_check(build)
+        self.assertFalse(refs, refs)
+        self.assertFalse([i for i in issues if "跨技能引用" in i], issues)
 
     def test_shared_reference_passes(self):
         def build(root):

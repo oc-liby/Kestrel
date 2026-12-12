@@ -1594,6 +1594,21 @@ class MandatorySkillLoadedTest(unittest.TestCase):
         )
         self.assertTrue([i for i in issues if "cve-triage" in i], issues)
 
+    def test_missing_generated_routing_fails_closed(self):
+        plan = build_skeleton_plan()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "plan.md").write_text(plan, encoding="utf-8")
+            missing = work / "missing-routing.md"
+            with mock.patch.object(
+                check_artifacts, "ROUTING_GENERATED", missing
+            ):
+                ctx = check_artifacts.build_context(str(work), stage="end")
+                issues = list(
+                    check_artifacts.detect_skill_mandatory_loaded(ctx, {})
+                )
+        self.assertTrue([i for i in issues if "生成物缺失" in i], issues)
+
 
 class ConditionalSectionNonemptyTest(unittest.TestCase):
     """条件命中时，模板预置的 ## 假设 / ## 权限账本 空表必须填写。"""

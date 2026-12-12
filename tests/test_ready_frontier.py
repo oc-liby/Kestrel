@@ -139,7 +139,9 @@ class ComputeTest(unittest.TestCase):
         self.assertIn("http_probe", actions)
         blocked = {item["action"]: item for item in result["blocked"]}
         self.assertIn("hypothesis_confirmed", blocked["exploit_deliver"]["missing"])
-        self.assertIn("user_confirmed_end", blocked["cleanup"]["manual"])
+        manual = {item["action"]: item for item in result["manual"]}
+        self.assertIn("user_confirmed_end", manual["cleanup"]["manual"])
+        self.assertNotIn("cleanup", blocked)
 
     def per_port_graph(self):
         return {
@@ -571,6 +573,26 @@ class MainTest(unittest.TestCase):
             code, output = self.run_main(["--work", str(work)])
         self.assertEqual(code, 0)
         self.assertIn("就绪", output)
+
+    def test_shell_obtained_from_channel_or_findings(self):
+        """shell_obtained 不只看账本类别：通道表实填或 findings confirmed 也算。"""
+        channel_plan = (
+            "## 通道判定\n\n"
+            "| S 级 | 位置 | 下一动作 T 级 | decision | fallback | cleanup_status |\n"
+            "|---|---|---|---|---|---|\n"
+            "| S0 | 容器 | T0 | 直接执行 | 无 | retained |\n"
+        )
+        self.assertTrue(ready_frontier.any_confirmed_exec({"plan": channel_plan}))
+        self.assertTrue(
+            ready_frontier.any_confirmed_exec(
+                {"plan": "", "findings": "## F-001 RCE — confirmed\n- 证据：x\n"}
+            )
+        )
+        self.assertFalse(
+            ready_frontier.any_confirmed_exec(
+                {"plan": "", "findings": "## F-001 信息泄露 — candidate\n- 证据：x\n"}
+            )
+        )
 
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as tmp:

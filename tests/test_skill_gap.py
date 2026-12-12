@@ -138,6 +138,16 @@ class ComputeTest(unittest.TestCase):
             result = skill_gap.compute(ROUTING, work, signal="web")
         self.assertEqual(result["missing"], ["vuln-discovery", "web-pentest"])
 
+    def test_empty_stream_falls_back_to_skill_table(self):
+        """空 ledger.jsonl 与无流同义，不能忽略 ## 技能加载 表。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "evidence").mkdir()
+            (work / "evidence" / "ledger.jsonl").write_text("", encoding="utf-8")
+            result = skill_gap.compute(ROUTING, work, signal="web")
+        self.assertEqual(result["loaded"], ["pentest-flow", "recon"])
+        self.assertEqual(result["missing"], ["vuln-discovery", "web-pentest"])
+
     def test_broken_stream_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)
