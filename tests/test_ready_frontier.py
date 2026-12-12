@@ -618,6 +618,45 @@ class MainTest(unittest.TestCase):
             ready_frontier.any_confirmed_exec({"plan": "", "findings": findings})
         )
 
+    def test_instance_gate_marks_uncovered_endpoint(self):
+        """全局假设 confirmed 时，未覆盖的端点仍就绪但标注需确认。"""
+        graph = {
+            "schema_version": 1,
+            "conditions": {
+                "hypothesis_confirmed": {
+                    "source": "plan", "table": "hypothesis", "test": "any_confirmed",
+                },
+            },
+            "actions": [{
+                "id": "exploit_deliver", "label": "利用投递",
+                "requires": ["hypothesis_confirmed"],
+                "emits": ["shell_obtained"], "expand": "per_endpoint",
+                "instance_gate": "hypothesis_confirmed",
+                "parallel_group": "none", "priority": 1,
+            }],
+        }
+        matched_plan = PLAN.replace(
+            "| H-01 | 账本 #1 | /login | auth_bypass | 无 | 登录 | 测试 | 响应 | untested | - |",
+            "| H-01 | 账本 #1 | /login | auth_bypass | 无 | 登录 | 测试 | 响应 | confirmed | - |",
+        )
+        other_plan = matched_plan.replace(
+            "| /login | auth_bypass |", "| /other | auth_bypass |"
+        ).replace("| 账本 #1 |", "| 账本 #2 |")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=matched_plan)
+            matched = ready_frontier.compute(graph, work)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp, plan=other_plan)
+            unmatched = ready_frontier.compute(graph, work)
+        self.assertTrue(all(item["instance_matched"] for item in matched["ready"]))
+        self.assertTrue(unmatched["ready"])
+        self.assertTrue(
+            all(not item["instance_matched"] for item in unmatched["ready"])
+        )
+        self.assertTrue(
+            all("warning" in item for item in unmatched["ready"])
+        )
+
     def test_json_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)

@@ -144,6 +144,12 @@ def validate(data):
                 errors.append("%s 声明 rate_weight 但缺 rate" % aid)
         if action.get("approval") and action["approval"] != "constitution":
             errors.append("%s approval 只允许 constitution" % aid)
+        gate = action.get("instance_gate")
+        if gate:
+            if gate not in conditions:
+                errors.append("%s instance_gate 未定义: %s" % (aid, gate))
+            if action.get("expand", "global") == "global":
+                errors.append("%s instance_gate 只用于非 global 动作" % aid)
         done_when = action.get("done_when")
         if done_when and done_when not in conditions:
             errors.append("%s done_when 未定义: %s" % (aid, done_when))
@@ -237,6 +243,7 @@ def gen_json(data):
                 "done_when": action.get("done_when"),
                 "expand": action.get("expand", "global"),
                 "service_filter": action.get("service_filter"),
+                "instance_gate": action.get("instance_gate"),
                 "parallel_group": action.get("parallel_group"),
                 "priority": action.get("priority", 99),
                 "rate": action.get("rate"),

@@ -105,6 +105,7 @@ actions:
     requires: [hypothesis_confirmed, asset_baseline_complete]
     emits: [shell_obtained, exploit_failed]
     expand: per_endpoint
+    instance_gate: hypothesis_confirmed
     parallel_group: none
     priority: 1
     approval: constitution
@@ -132,6 +133,7 @@ actions:
     requires: [permission_ledger, env_map_updated, channel_established]
     emits: [new_host_access, permission_added]
     expand: per_target
+    instance_gate: permission_ledger
     parallel_group: per_target
     priority: 2
     approval: constitution
