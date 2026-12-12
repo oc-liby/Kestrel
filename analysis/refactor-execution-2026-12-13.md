@@ -2,7 +2,7 @@
 
 - 执行日期：2026-12-13
 - 基线：`pre-refactor-2026-12-13`（= `092a0f4`）
-- 代码 HEAD：`39589ac`（本地 master，未 push；其后仅报告同步提交）
+- 代码 HEAD：`b9718c4`（本地 master，未 push；其后仅报告同步提交）
 - 范围：治理层与工具链；授权体系（`constitution.md` / `roe.yaml` / L0–L4）、证据标准、知识正文未改
 - 依据：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`，并经六路只读审计对抗复核
 
@@ -36,6 +36,9 @@
 | `9b22c0e` | shell 类别词边界硬化；合并检查器容忍无 skills 目录 |
 | `aebff1d` | evidence 清单排除账本备份文件 |
 | `39589ac` | 落实交付/证据评审的 7 条缺陷 |
+| `f625aa9` | 审计拒绝旧事件把账本运行文件当证据 |
+| `65eac54` | 补 --check-tmp 可见性与哈希入口测试 |
+| `b9718c4` | env-map/attack-path 的 blocked 措辞兼容 |
 
 阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
 
@@ -89,7 +92,7 @@
 - 删除零执行的 `.pre-commit-config.yaml` 与依赖。
 - `make check` 10→5 条：`gen_router`、`gen_graph`、`gen_artifacts`、`check_contracts`、`check_data`。
 - CI：`lint`/`check` 只在 3.12；3.11 跑全量 test，3.12 由 coverage 跑测试（不再重复）；加 `concurrency`、`timeout-minutes`、pip cache。
-- 覆盖率门槛 72→80（基线 83.6%，语句口径；omit 的三个脚本为 214 语句，计入后约 80.3%）。
+- 覆盖率门槛 72→80（基线 83.7%，语句口径；omit 的三个脚本为 214 语句，计入后约 80.5%）。
 
 ## 7. 阶段 6：知识层低风险整理
 
@@ -103,8 +106,8 @@
 
 | 指标 | 重构前 | 重构后 |
 |---|---:|---:|
-| 单元测试 | 405 | 460 |
-| 覆盖率（语句） | 81.0% | 83.6% |
+| 单元测试 | 405 | 464 |
+| 覆盖率（语句） | 81.0% | 83.7% |
 | 覆盖率门槛 | 72 | 80 |
 | `make check` 条数 | 10 | 5 |
 | `make check` 耗时 | 约 4.9 s | 约 2.9 s |
