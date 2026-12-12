@@ -1573,6 +1573,27 @@ class MandatorySkillLoadedTest(unittest.TestCase):
         )
         self.assertFalse([i for i in issues if "intranet-pentest-advanced" in i], issues)
 
+    def test_k8s_signal_requires_k8s_skill(self):
+        issues = self.issues_for(
+            "| pentest-flow | 10:00 | 开始 | 主流程 |",
+            "| 1 | 10.0.0.5 | 6443 | k8s | /api | GET | k8s | confirmed | evidence/x.txt | - |",
+        )
+        self.assertTrue([i for i in issues if "k8s-container" in i], issues)
+
+    def test_ai_signal_requires_ai_skill(self):
+        issues = self.issues_for(
+            "| pentest-flow | 10:00 | 开始 | 主流程 |",
+            "| 1 | 10.0.0.5 | 8000 | mcp | /mcp | POST | ai | confirmed | evidence/x.txt | - |",
+        )
+        self.assertTrue([i for i in issues if "ai-mcp-security" in i], issues)
+
+    def test_cve_category_requires_cve_skill(self):
+        issues = self.issues_for(
+            "| pentest-flow | 10:00 | 开始 | 主流程 |",
+            "| 1 | 10.0.0.5 | 22 | ssh | - | SSH | cve | confirmed | evidence/x.txt | - |",
+        )
+        self.assertTrue([i for i in issues if "cve-triage" in i], issues)
+
 
 class ConditionalSectionNonemptyTest(unittest.TestCase):
     """条件命中时，模板预置的 ## 假设 / ## 权限账本 空表必须填写。"""
