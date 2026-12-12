@@ -470,6 +470,22 @@ class EnvMapFormatTest(unittest.TestCase):
             [m for m in self.messages(hits) if "blocked 但无已尝试" in m], hits
         )
 
+    def test_blocked_attempt_wording(self) -> None:
+        attempted = build_env_map(edge_status="blocked").replace(
+            "| blocked | `evidence/x.txt` |", "| blocked | 尝试失败 |"
+        )
+        self.assertFalse(
+            [m for m in self.messages(self.findings_for(attempted))
+             if "blocked 但无已尝试" in m]
+        )
+        not_attempted = build_env_map(edge_status="blocked").replace(
+            "| blocked | `evidence/x.txt` |", "| blocked | 未尝试 |"
+        )
+        self.assertTrue(
+            [m for m in self.messages(self.findings_for(not_attempted))
+             if "blocked 但无已尝试" in m]
+        )
+
 
 def build_skeleton_plan() -> str:
     """空骨架 plan：章节与表头齐全，内容为空。"""
