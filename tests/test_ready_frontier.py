@@ -632,6 +632,10 @@ class MainTest(unittest.TestCase):
             "- 状态：confirmed\n"
             "- 证据：evidence/src/x.txt\n"
         )
+        english_exec = (
+            "## F-005 Command Execution — confirmed\n"
+            "- 状态：confirmed\n"
+        )
         self.assertFalse(
             ready_frontier.any_confirmed_exec(
                 {"plan": "", "findings": body_mention})
@@ -639,6 +643,10 @@ class MainTest(unittest.TestCase):
         self.assertTrue(
             ready_frontier.any_confirmed_exec(
                 {"plan": "", "findings": chinese_exec})
+        )
+        self.assertTrue(
+            ready_frontier.any_confirmed_exec(
+                {"plan": "", "findings": english_exec})
         )
 
     def test_instance_gate_marks_uncovered_endpoint(self):
