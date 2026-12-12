@@ -2,7 +2,7 @@
 
 - 执行日期：2026-12-13
 - 基线：`pre-refactor-2026-12-13`（= `092a0f4`）
-- 代码 HEAD：`b9718c4`（本地 master，未 push；其后仅报告同步提交）
+- 代码 HEAD：`81e7e65`（本地 master，未 push；其后仅报告同步提交）
 - 范围：治理层与工具链；授权体系（`constitution.md` / `roe.yaml` / L0–L4）、证据标准、知识正文未改
 - 依据：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`，并经六路只读审计对抗复核
 
@@ -39,6 +39,7 @@
 | `f625aa9` | 审计拒绝旧事件把账本运行文件当证据 |
 | `65eac54` | 补 --check-tmp 可见性与哈希入口测试 |
 | `b9718c4` | env-map/attack-path 的 blocked 措辞兼容 |
+| `81e7e65` | CI pip cache、shell 门禁口径、gen_router marker 门禁 |
 
 阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
 
@@ -106,7 +107,7 @@
 
 | 指标 | 重构前 | 重构后 |
 |---|---:|---:|
-| 单元测试 | 405 | 464 |
+| 单元测试 | 405 | 467 |
 | 覆盖率（语句） | 81.0% | 83.7% |
 | 覆盖率门槛 | 72 | 80 |
 | `make check` 条数 | 10 | 5 |
@@ -133,7 +134,7 @@ git diff --stat pre-refactor-2026-12-13..HEAD
 
 **真实 legacy 交战只读回放**（`/root/DSH/Work`，仅聚合计数，不引用目标内容）：
 29 个目录全部可解析、0 崩溃；27 个 legacy、2 个事件流；`--stage active` 下
-15 个 PASS、14 个 FAIL，共 33 条 fail、1829 条 warn。33 条 fail 中 29 条是
+15 个 PASS、14 个 FAIL，共 33 条 fail、1887 条 warn。33 条 fail 中 29 条是
 `structure.section.required`（历史产物缺契约章节），3 条 `findings.evidence.exists`、
 1 条 `findings.confirmed.evidence`。结论：兼容层能解析历史产物，但**内容缺口仍会 FAIL**；
 是否把 legacy 的 `structure.section.required` 降为 WARN 需要 owner 决策（降级会掩盖

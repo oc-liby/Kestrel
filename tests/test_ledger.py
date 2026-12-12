@@ -433,6 +433,21 @@ class IngestTest(unittest.TestCase):
         self.assertEqual(second["skipped"], 1)
         self.assertEqual(second["imported"], [])
 
+    def test_ingest_render_failure_rolls_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            ledger.ingest_entries(work, self.ENTRIES)
+            path = ledger.event_path(work)
+            before = path.read_text(encoding="utf-8")
+            extra = dict(self.ENTRIES[0], port="9090")
+            with mock.patch.object(
+                ledger, "write_plan", side_effect=OSError("boom")
+            ):
+                with self.assertRaises(OSError):
+                    ledger.ingest_entries(work, [extra])
+            after = path.read_text(encoding="utf-8")
+        self.assertEqual(after, before)
+
     def test_ingest_rejects_reused_id(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)
