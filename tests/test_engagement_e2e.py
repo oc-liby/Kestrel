@@ -165,6 +165,19 @@ class EngagementEndToEndTest(unittest.TestCase):
         self.assertIn("DELIVER PASS", result.stdout)
         self.assertTrue((self.work / "evidence" / "ledger-report.md").is_file())
 
+    def test_negated_execution_title_does_not_trigger_shell_gate(self):
+        """「无命令执行」的 confirmed 发现不应被当成已获得 shell。"""
+        self.fill_engagement()
+        (self.work / "findings.md").write_text(
+            "# findings\n\n"
+            "## F-001 SSRF（无命令执行） — confirmed\n"
+            "- 证据：evidence/src/x.txt\n"
+            "- 状态：confirmed\n",
+            encoding="utf-8",
+        )
+        result = run_checker(self.work, "--stage", "end")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_report_md_is_rejected(self):
         self.fill_engagement()
         (self.work / "report.md").write_text("# forbidden\n", encoding="utf-8")

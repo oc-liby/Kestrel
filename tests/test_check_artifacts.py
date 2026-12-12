@@ -485,6 +485,14 @@ class EnvMapFormatTest(unittest.TestCase):
             [m for m in self.messages(self.findings_for(not_attempted))
              if "blocked 但无已尝试" in m]
         )
+        combined = build_env_map(edge_status="blocked").replace(
+            "| blocked | `evidence/x.txt` |",
+            "| blocked | 已尝试 smbclient，未尝试分块传输 |",
+        )
+        self.assertFalse(
+            [m for m in self.messages(self.findings_for(combined))
+             if "blocked 但无已尝试" in m]
+        )
 
 
 def build_skeleton_plan() -> str:

@@ -215,6 +215,24 @@ class PauseTest(unittest.TestCase):
             code, _, err = run(work, "start", "--row", "#3")
         self.assertEqual(code, 0, err)
 
+    def test_resume_respects_wip_limit(self):
+        """暂停释放名额后，恢复不能把活动 testing 推到 3 行。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            for endpoint in ("/a", "/b", "/c"):
+                add_auth(work, endpoint)
+            run(work, "start", "--row", "#1")
+            run(work, "pause", "--row", "#1",
+                "--reason", "切走", "--resume", "回来")
+            self.assertEqual(run(work, "start", "--row", "#2")[0], 0)
+            self.assertEqual(run(work, "start", "--row", "#3")[0], 0)
+            code, _, err = run(work, "resume", "--row", "#1")
+            events = ledger.load_events(work)
+            rows = ledger.replay_ledger(events)
+        self.assertEqual(code, 1)
+        self.assertIn("WIP", err)
+        self.assertEqual(len(ledger.testing_rows(rows)), 2)
+
     def test_paused_row_must_resume_first(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)
@@ -728,6 +746,18 @@ class FindingsAuditTest(unittest.TestCase):
             code, out, _ = run(work, "audit", "--stage", "end")
         self.assertEqual(code, 1)
         self.assertIn("证据不存在", out)
+
+    def test_findings_ledger_runtime_file_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "findings.md").write_text(
+                "## F-001 标题 — confirmed\n"
+                "- 证据：evidence/ledger.jsonl\n",
+                encoding="utf-8",
+            )
+            code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 1)
+        self.assertIn("不能作为证据", out)
 
     def test_blocked_contract_marker_passes(self):
         with tempfile.TemporaryDirectory() as tmp:

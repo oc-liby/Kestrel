@@ -135,6 +135,36 @@ class GenerateTest(unittest.TestCase):
         payload = json.loads(gen_graph.gen_json(data))
         self.assertEqual(payload["actions"][1]["service_filter"], "http")
 
+    def test_json_includes_instance_gate(self):
+        data = base_graph()
+        data["actions"][1]["instance_gate"] = "c"
+        payload = json.loads(gen_graph.gen_json(data))
+        self.assertEqual(payload["actions"][1]["instance_gate"], "c")
+
+    def test_instance_gate_requires_defined_condition(self):
+        data = base_graph()
+        data["actions"][1]["instance_gate"] = "missing"
+        with self.assertRaises(SystemExit):
+            gen_graph.validate(data)
+
+    def test_instance_gate_rejects_global_action(self):
+        data = base_graph()
+        data["actions"][0]["instance_gate"] = "c"
+        with self.assertRaises(SystemExit):
+            gen_graph.validate(data)
+
+    def test_real_graph_has_instance_gates(self):
+        data = json.loads(
+            (ROOT / "skills/pentest-flow/references/"
+             "execution-graph.generated.json").read_text(encoding="utf-8")
+        )
+        gates = {
+            action["id"]: action.get("instance_gate")
+            for action in data["actions"]
+        }
+        self.assertEqual(gates["exploit_deliver"], "hypothesis_confirmed")
+        self.assertEqual(gates["lateral_move"], "permission_ledger")
+
     def test_md_lists_actions(self):
         text = gen_graph.gen_md(base_graph())
         self.assertIn("`a`", text)

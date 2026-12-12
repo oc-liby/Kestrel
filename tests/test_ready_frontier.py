@@ -620,6 +620,18 @@ class MainTest(unittest.TestCase):
             ready_frontier.any_confirmed_exec({"plan": "", "findings": findings})
         )
 
+    def test_shell_findings_negated_execution_phrase(self):
+        for title in (
+            "## F-001 SSRF（无命令执行） — confirmed",
+            "## F-001 SSRF (no command execution) — confirmed",
+        ):
+            findings = title + "\n- 状态：confirmed\n"
+            self.assertFalse(
+                ready_frontier.any_confirmed_exec(
+                    {"plan": "", "findings": findings}),
+                title,
+            )
+
     def test_shell_findings_ignores_body_mentions(self):
         """正文提到 RCE 不构成执行能力；中文类别标题可以。"""
         body_mention = (
