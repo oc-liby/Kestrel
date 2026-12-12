@@ -2,7 +2,7 @@
 
 - 执行日期：2026-12-13
 - 基线：`pre-refactor-2026-12-13`（= `092a0f4`）
-- 代码 HEAD：`9b22c0e`（本地 master，未 push；其后仅报告同步提交）
+- 代码 HEAD：`aebff1d`（本地 master，未 push；其后仅报告同步提交）
 - 范围：治理层与工具链；授权体系（`constitution.md` / `roe.yaml` / L0–L4）、证据标准、知识正文未改
 - 依据：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`，并经六路只读审计对抗复核
 
@@ -34,6 +34,7 @@
 | `ef2e762` | manifest 忽略账本运行文件测试；覆盖率基线 83.5% |
 | `82012cc` | 交接/复盘/执行图去掉强制诊断表述 |
 | `9b22c0e` | shell 类别词边界硬化；合并检查器容忍无 skills 目录 |
+| `aebff1d` | evidence 清单排除账本备份文件 |
 
 阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
 
