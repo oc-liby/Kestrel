@@ -31,5 +31,5 @@
 | `web-playbook-23-xxe-entity-injection.md` | 139 | XXE实体注入 | 1.0k |
 | `web-playbook-24-php-regex-bypass.md` | 113 | PHP 正则绕过速查 | 1.0k |
 | `web-playbook-25-mssql-file-write-and-exec-primitives.md` | 407 | MSSQL受限账户下的文件写入与命令执行原语 | 7.1k |
-| `web-playbook-index.md` | 26 | Web Security Category Index | 0.4k |
+| `web-playbook-index.md` | 28 | Web Security Category Index | 0.5k |
 | `web-security-playbook-skill.md` | 62 | Web Security Playbook | 0.9k |

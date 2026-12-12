@@ -23,4 +23,6 @@
 - WebSocket安全 (3): web-playbook-21-websocket-security.md
 - XSS跨站脚本 (12): web-playbook-22-xss-cross-site-scripting.md
 - XXE实体注入 (9): web-playbook-23-xxe-entity-injection.md
+- PHP正则绕过 (24): web-playbook-24-php-regex-bypass.md
+- MSSQL文件写入与命令执行 (25): web-playbook-25-mssql-file-write-and-exec-primitives.md
 

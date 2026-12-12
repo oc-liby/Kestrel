@@ -29,7 +29,7 @@ metadata:
 ## 定位与边界
 
 - 只做 K8s / 容器 / Node / 云 metadata 的跨层路径；Web/AD 方法仍走对应技能。
-- 单点手法库在 `../pentest-flow/references/_shared/k8s/claude-red-k8s-attacks.md`（808 行）与 `claude-red-container-escape.md`（672 行）；**先看 `## 目录`，按节读，不整读**。
+- 单点手法库在 `../pentest-flow/references/_shared/k8s/claude-red-k8s-attacks.md`（826 行）与 `claude-red-container-escape.md`（672 行）；**先看 `## 目录`，按节读，不整读**。
 - 授权按宪法附录 §14（`../pentest-flow/references/constitution-appendix.md`）；内核提权、逃逸、目标 RBAC、etcd、云控制面属 L4。
 
 ## 何时加载
