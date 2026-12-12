@@ -1,0 +1,139 @@
+# Kestrel 重构执行报告
+
+- 执行日期：2026-12-13
+- 基线：`pre-refactor-2026-12-13`（= `092a0f4`）
+- 交付 HEAD：`e751a42`（本地 master，未 push）
+- 范围：治理层与工具链；授权体系（`constitution.md` / `roe.yaml` / L0–L4）、证据标准、知识正文未改
+- 依据：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`，并经六路只读审计对抗复核
+
+---
+
+## 0. 结论：方向对不对、冗余有多少
+
+**方向：治理方向有价值，但主次颠倒。** 最近 18 个提交的 +9064 行里，技能知识增量约为 0；新增主要是流程、门禁、生成器、检查器与测试。行级账本、证据纪律、规则引擎是资产；事件流/冻结/审计/就绪前沿/技能缺口被做成默认强制流程后，脚本调用与失败面超过了它们防漏的收益。
+
+**冗余：按新增行宽口径约 55%，按高风险口径集中在 6 处**：4 份 Markdown 表解析、2 份 frontmatter 解析、3 套证据/哈希、4 条账本读取路径、6 层路由表达、检查器 540 行死路径。机械生成物（契约 JSON/schema/模板）不是冗余，不能删。
+
+**本次重构的取舍**：保留授权、行级账本、证据标准、58 条规则与 `_shared` 知识根；删除死路径与重复实现；把 `skill_gap`/`ready_frontier` 降为可选诊断；把审计/冻结/报告收进 `deliver`；修掉「按文档做反而错」的语义漂移。没有把「表」升为唯一真相，也没有强制 27/29 个无事件流的真实交战迁移。
+
+---
+
+## 1. 提交序列
+
+| 提交 | 内容 |
+|---|---|
+| `0a30198` | 阶段 0：保护网（编码链、真实模板端到端、七类强制信号） |
+| `1363d47` | 阶段 1：8 类语义漂移；门禁改为生成块 |
+| `13181f1` | 账本产品精简：pause、unfreeze、deliver、原子写与回滚 |
+| `55f9db1` | 阶段 2：删 lint 死路径；统一表解析/frontmatter/证据入口 |
+| `605085f` | 阶段 3：工具链与入口收敛，`make check` 10→5 |
+| `2d936a9` | 知识层低风险：手工索引与行数漂移 |
+| `e751a42` | 实例级门禁提示、ingest 回滚、文档同步 |
+
+阶段 4（CI 收敛）并入 `605085f`；阶段 3「拆大文件」按“优先删和合”原则跳过，未改变任何 CLI 入口。
+
+---
+
+## 2. 阶段 0：保护网
+
+- 新增 `tests/test_encode.py`：13 种变换、链式顺序、wrap、CLI、未知变换。
+- 新增 `tests/test_engagement_e2e.py`：`new_engagement` 真实模板 → skeleton/active/end CLI 全链路；JSON 输出；`ledger deliver --freeze`；`report.md` 拒绝。
+- 补 k8s / ai / cve 三类强制技能信号测试（原只覆盖 4 类）。
+- 补文档命令存在性、来源 ID、断链、实例门禁、暂停 WIP、unfreeze、deliver、原子回滚、证据越界测试。
+- 基线数字：405 用例、覆盖率 81.0%、`make check` 10 条约 4.9 秒、0 tag。
+- 打 tag `pre-refactor-2026-12-13`，所有后续阶段可整体回滚。
+
+## 3. 阶段 1：修语义漂移
+
+1. `SKILL.md` v2→v3（新建与续战两处）；契约权威改为运行时 `artifact-contract.json`，YAML 为唯一手写源。
+2. 手写强制门禁改为 `gen_router` 生成块，`routing.yaml` 的 9 个 mandatory 自动进入 `SKILL.md`，消除 8 vs 9 漂移（缺 `intranet-pentest-advanced`）。
+3. `ready_frontier` 的 manual 条件单列「待人工确认」，不再伪阻塞 `cleanup`；新增显式 `--confirm-end`（仅用户确认结束后使用）。
+4. `shell_obtained` 改为账本/通道判定/findings 多来源；用词边界匹配，`source` 不再因含 `rce` 误报，`deserialization` 计入。
+5. 空事件流与无流同义：`new_engagement` 不再预创建空 `ledger.jsonl`；`skill_gap` 空文件回退技能表，非空流但无 `skill_load` 时以事件流为准。
+6. `--check-tmp` 抽为独立 WARN 扫描，输出不再被 `main` 过滤。
+7. `requires`/`references_skills` 语义拆分：`requires` 只表示加载前置，引用白名单单列；`rapid-checklist` 不再要求先加载 6 个技能。
+8. 删除零消费者的 `meta/skill.schema.json`；强制门禁生成物缺失时 fail-closed。
+
+## 4. 阶段 1.5：账本产品精简
+
+- `pause` 行用 `_paused` 投影标记，不占 WIP；暂停行必须 `resume` 后才能 `start`/`result`。
+- 新增 `unfreeze --reason`；审计把「已解冻」记为 WARN，不再只有不可逆 `freeze`。
+- 新增 `deliver [--freeze]`：结束审计 →（可选）冻结 → 报告，一次完成；审计 FAIL 时不生成报告。
+- 事件流与 `plan.md` 改为临时文件 + `fsync` + `os.replace`；表渲染失败时回滚事件；`ingest_entries` 同样回滚。
+- `SKILL.md` 把 audit/freeze/report 改为交付/交接模式，不再每轮强制。
+
+## 5. 阶段 2：删死路径、统一入口
+
+- 迁移 34 个旧 `lint` 用例到 `run_rules`，删除 `lint`/`lint_skeleton`/`check_v3_tables`/`check_env_map` 与死常量；`check_artifacts.py` 2283→1761 行（−522）。
+- 补回旧路径独有语义：`has_k8s` 的权限账本「当前层」触发、env-map 空状态与 negative 证据、K8s 假设/权限表真实表头。
+- 表解析统一到 `shared/md_table.py`（`check_artifacts`/`import_scan`/`plan_edit` 共用）；`escape_cell` 幂等，修复 `\|` 双重转义；`import_scan` 预览与账本同为 13 列。
+- frontmatter 解析统一到 `tools/skill_meta.py`，保留两侧错误呈现与退出码。
+- 证据/哈希统一到 `shared/evidence.py`：一个哈希实现、一种前缀格式（兼容裸 hex）、一个忽略清单；`evidence_manifest` 不再登记 `ledger.jsonl`/锁/报告；stamp/verify/manifest 全部走 `evidence/` 边界校验，拒绝 `..` 与绝对路径。
+- 删除 `default_requires`、`groups`、`minimal_set`；`routing.generated.md` 增加 `references_skills` 列。
+- workbench 移出默认骨架，只保留 `ledger focus --write` 一个生成路径。
+
+## 6. 阶段 3：工具链与入口收敛
+
+- 删除 4 个零自动化消费者的薄封装：`tools/ledger.py`、`ready_frontier.py`、`skill_gap.py`、`query_cve.py`；只保留有子进程测试的 `tools/check_artifacts.py`。
+- `check_contracts --strict-refs` 吸收断链、SKILL 位置参数、`[Sxx]` 来源、TOC、references INDEX 五类检查，保留全量 `skills/**/*.md` 扫描，并把 `SKILL.md` 中 `references/...` 的断链纳入检查（原 `check_links` 会跳过）；提供 `--skip-*` 单独跳过。
+- `check_skill_budget` 移出阻塞门禁，改为 `make budget` + 每周 CI 巡检；`[Sxx]` 仍在日常检查中。
+- 删除零执行的 `.pre-commit-config.yaml` 与依赖。
+- `make check` 10→5 条：`gen_router`、`gen_graph`、`gen_artifacts`、`check_contracts`、`check_data`。
+- CI：`lint`/`check` 只在 3.12；3.11 跑全量 test，3.12 由 coverage 跑测试（不再重复）；加 `concurrency`、`timeout-minutes`、pip cache。
+- 覆盖率门槛 72→80（基线 83.1%，语句口径；omit 的三个脚本为 214 语句，计入后约 79.9%）。
+
+## 7. 阶段 6：知识层低风险整理
+
+- 三个手工分类索引：intranet 补 playbook 12；web 补 24/25；tools 索引未改动（其 04 重复是文件覆盖两类，不是坏链）。
+- 行数漂移：intranet 整合文件 2315→2466；k8s 手法库 808→826；`_shared/README` 同步。
+- 重新生成受影响的 references INDEX；未删除任何知识正文、未合并 secknowledge 副本。
+
+---
+
+## 8. 验收结果
+
+| 指标 | 重构前 | 重构后 |
+|---|---:|---:|
+| 单元测试 | 405 | 452 |
+| 覆盖率（语句） | 81.0% | 83.1% |
+| 覆盖率门槛 | 72 | 80 |
+| `make check` 条数 | 10 | 5 |
+| `make check` 结果 | PASS | PASS |
+| `check_artifacts.py` | 2283 行 | 1761 行 |
+| 运行时脚本合计 | 6106 行 | 5790 行（另 shared/evidence 84 行） |
+| tools 脚本 | 17 个/2443 行 | 12 个/2319 行 |
+| 死路径 | lint 约 540 行 | 0 |
+| 表解析实现 | 4 份 | 1 份（shared） |
+| frontmatter 解析 | 2 份 | 1 份（skill_meta） |
+| 证据/哈希实现 | 3 套/2 格式 | 1 套（兼容两种格式） |
+
+复现命令：
+
+```bash
+cd /root/OC/Kestrel
+make check
+python3 -m unittest discover -s tests -p "test_*.py"
+.venv/bin/coverage run -m unittest discover -s tests -p "test_*.py"
+.venv/bin/coverage report
+git diff --stat pre-refactor-2026-12-13..HEAD
+```
+
+---
+
+## 9. 未做项与残留风险
+
+1. **实例级门禁只做提示，不自动阻塞。** `exploit_deliver`/`lateral_move` 的全局条件仍可能被单个 confirmed 假设/凭据满足；输出会标 `[本实例缺 confirmed 依据]`，但不会把该实例移出就绪集。彻底修复需要按端点/边 join 假设与权限账本，属于下一轮。
+2. **per_port 动作不收敛。** `dir_bruteforce`/`cve_match` 没有可靠 `done_when`，会反复出现在就绪集；当前只作为可选诊断，不进入默认强制流程。
+3. **legacy/table 与事件唯一写路径仍是双轨。** 读层兼容 v1/v2/历史列与带备注状态；写层仍只允许事件流写账本/技能表。没有把表改成可编辑（会破坏哈希链/审计），也没有强制无流交战迁移。
+4. **Windows `msvcrt` 锁仍未实机验证；** CI 仅 Ubuntu。
+5. **知识层重复未删除**：secknowledge 33 个副本、intranet 整合文件、Web 三套入口仍保留正文；只修了索引与行数，删除需逐篇确认独有内容。
+6. **`check_skill_budget` 的行数预算不阻塞日常提交**，只在每周巡检；`[Sxx]` 已日常检查，行数漂移最多延迟一周发现。
+7. **无真实交战 dogfood。** 本次验收是单元/契约/端到端层面；实战命令数与失败率的变化需要在真实交战目录复测。
+8. **`ready_frontier` 仍是可选诊断**，SKILL/README 已改为「高风险节点或不确定前置时运行」；如果后续决定整删，需同时删除执行图生成链与 43 个用例。
+
+## 10. 后续建议（按收益）
+
+1. 用一份真实 legacy 交战做只读回放，记录 `check_artifacts` 的 FAIL/WARN 变化与命令数，验证「兼容层」是否足够。
+2. 若要进一步减脚本：把 `reference_index.py`/`gen_reference_index.py` 合为 `tools/references.py`（TOC+INDEX 双模式），并给 `build_index`/`check_data`/`check_skill_budget` 补最小测试后移出 omit。
+3. 知识层按「独有内容清单」先并后删 secknowledge 副本；不要按目录数量做大合并。
+4. 如果事件流只在交付模式使用，考虑把 `ledger.jsonl` 的创建/迁移也改成显式 `ledger init`，进一步消除空流歧义。

@@ -190,6 +190,30 @@ class DataGraphTest(unittest.TestCase):
         self.assertTrue([i for i in issues if "闭包为空" in i], issues)
 
 
+class DocChecksTest(unittest.TestCase):
+    def test_source_ids_report_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = root / "skills" / "x" / "references" / "sources"
+            sources.mkdir(parents=True)
+            (sources / "INDEX.md").write_text(
+                "| S01 | 来源 |\n|---|---|\n", encoding="utf-8")
+            (root / "skills" / "x" / "SKILL.md").write_text(
+                "# x\n见 [S01] 与 [S02]\n", encoding="utf-8")
+            issues = cc.check_source_ids(root)
+        self.assertEqual(issues, ["SKILL.md:S02"])
+
+    def test_links_report_broken_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill = root / "skills" / "x"
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_text(
+                "见 `references/missing.md`\n", encoding="utf-8")
+            broken = cc.check_links(root)
+        self.assertEqual(broken, [("skills/x/SKILL.md", "references/missing.md")])
+
+
 class GraphCycleTest(unittest.TestCase):
     def test_requires_cycle_fails(self):
         with tempfile.TemporaryDirectory() as tmp:

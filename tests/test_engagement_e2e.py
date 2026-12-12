@@ -146,6 +146,25 @@ class EngagementEndToEndTest(unittest.TestCase):
         self.assertEqual(payload["fails"], [])
         self.assertEqual(payload["ledger_source"], "table")
 
+    def test_ledger_deliver_on_filled_template(self):
+        """真实模板产物可直接走交付模式：审计 → 冻结 → 报告。"""
+        self.fill_engagement()
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS / "ledger.py"),
+                "deliver",
+                "--work", str(self.work),
+                "--freeze",
+            ],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("DELIVER PASS", result.stdout)
+        self.assertTrue((self.work / "evidence" / "ledger-report.md").is_file())
+
     def test_report_md_is_rejected(self):
         self.fill_engagement()
         (self.work / "report.md").write_text("# forbidden\n", encoding="utf-8")

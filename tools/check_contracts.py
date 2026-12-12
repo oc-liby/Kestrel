@@ -81,7 +81,7 @@ def check_links(root):
             checkable = (
                 rel.startswith(("../", "./"))
                 or parts[0] in skill_names
-                or (parts[0] == "references" and md.parent.name == "references")
+                or parts[0] == "references"
             )
             if not checkable:
                 continue
