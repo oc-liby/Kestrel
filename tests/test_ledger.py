@@ -654,6 +654,337 @@ class ViaTest(unittest.TestCase):
         self.assertIn("kt 占比 80%", text)
 
 
+class RecordTestsTest(unittest.TestCase):
+    """record_tests：单锁批量写入、整批回滚与状态累计。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        meta = tempfile.TemporaryDirectory()
+        self.addCleanup(meta.cleanup)
+        routing_path = Path(meta.name) / "routing.json"
+        routing_path.write_text(json.dumps(ROUTING), encoding="utf-8")
+        contract_path = Path(meta.name) / "contract.json"
+        contract_path.write_text(json.dumps(CONTRACT), encoding="utf-8")
+        patches = (
+            mock.patch.object(ledger, "ROUTING_JSON", routing_path),
+            mock.patch.object(ledger, "CONTRACT_JSON", contract_path),
+        )
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def make_work(self):
+        return make_work(self.tmp.name)
+
+    def item(self, endpoint="/a", **extra):
+        data = {
+            "status": "negative",
+            "evidence": ["evidence/src/x.txt"],
+            "asset": "t",
+            "port": "80",
+            "endpoint": endpoint,
+            "category": "auth",
+        }
+        data.update(extra)
+        return data
+
+    def test_three_new_rows_ids_and_next_id(self):
+        work = self.make_work()
+        result = ledger.record_tests(
+            work, [self.item("/a"), self.item("/b"), self.item("/c")],
+            via="kt")
+        events = ledger.load_events(work)
+        fresh = [event for event in events if not event.get("imported")]
+        rows = [event for event in fresh if event["kind"] == "row"]
+        self.assertEqual(
+            [item["row"] for item in result["items"]],
+            ["#1", "#2", "#3"])
+        self.assertEqual(
+            [event["row"] for event in rows], ["#1", "#2", "#3"])
+        self.assertEqual(
+            [event["seq"] for event in events],
+            list(range(1, len(events) + 1)))
+        self.assertEqual(
+            ledger.next_id(ledger.replay_ledger(events)), 4)
+        self.assertEqual(len(fresh), 9)
+        self.assertTrue(all(event.get("via") == "kt" for event in fresh))
+        stats = ledger.entry_via_stats(events)
+        self.assertEqual(stats["counts"], {"kt": 9})
+        self.assertEqual(stats["ratio"], 1.0)
+
+    def test_batch_sees_state_change_from_previous_item(self):
+        work = self.make_work()
+        add_auth(work)
+        before = ledger.event_path(work).read_bytes()
+        items = [
+            {"row": "#1", "status": "negative",
+             "evidence": ["evidence/src/x.txt"]},
+            {"row": "#1", "status": "negative",
+             "evidence": ["evidence/src/x.txt"]},
+        ]
+        with self.assertRaises(ledger.LedgerError) as ctx:
+            ledger.record_tests(work, items)
+        self.assertIn("第 2 项", str(ctx.exception))
+        self.assertIn("已结论", str(ctx.exception))
+        self.assertEqual(before, ledger.event_path(work).read_bytes())
+
+    def test_reopen_uses_latest_from_status(self):
+        work = self.make_work()
+        add_auth(work)
+        ledger.record_test(
+            work, row_id="#1", status="negative",
+            evidence=["evidence/src/x.txt"], via="kt")
+        ledger.record_tests(work, [{
+            "row": "#1", "status": "negative",
+            "evidence": ["evidence/src/x.txt"],
+            "reopen": True, "reason": "复测",
+        }])
+        events = ledger.load_events(work)
+        starts = [
+            event for event in events
+            if event.get("kind") == "status"
+            and event.get("row") == "#1"
+            and event.get("to") == "testing"
+        ]
+        self.assertEqual(starts[-1]["from"], "negative")
+
+    def test_auto_skill_is_derived_from_category(self):
+        work = self.make_work()
+        ledger.record_tests(work, [self.item("/a", skill="auto")])
+        rows = ledger.replay_ledger(ledger.load_events(work))
+        self.assertEqual(rows[0]["技能"], "web-pentest")
+
+    def test_forged_stamp_field_rejected(self):
+        work = self.make_work()
+        with self.assertRaises(ledger.LedgerUsageError) as ctx:
+            ledger.record_tests(work, [self.item("/a", via="bootstrap")])
+        self.assertIn("盖章字段", str(ctx.exception))
+        self.assertFalse(ledger.event_path(work).exists())
+
+    def test_reopen_must_be_bool(self):
+        work = self.make_work()
+        with self.assertRaises(ledger.LedgerUsageError):
+            ledger.record_tests(work, [self.item("/a", reopen="false")])
+
+    def test_evidence_object_rejected(self):
+        work = self.make_work()
+        with self.assertRaises(ledger.LedgerUsageError):
+            ledger.record_tests(
+                work, [self.item("/a", evidence={"path": "x"})])
+
+    def test_frozen_batch_rejected_without_write(self):
+        work = self.make_work()
+        ledger.append_events(
+            work, [{"kind": "freeze", "protected_sha256": {}}])
+        before = ledger.event_path(work).read_bytes()
+        with self.assertRaises(ledger.LedgerError) as ctx:
+            ledger.record_tests(work, [self.item("/a")])
+        self.assertIn("已冻结", str(ctx.exception))
+        self.assertEqual(before, ledger.event_path(work).read_bytes())
+
+    def test_no_nested_lock_calls(self):
+        work = self.make_work()
+        with mock.patch.object(
+                ledger, "load_events",
+                side_effect=AssertionError("nested lock")), \
+                mock.patch.object(
+                    ledger, "record_test",
+                    side_effect=AssertionError("nested record_test")):
+            result = ledger.record_tests(
+                work, [self.item("/a"), self.item("/b")], via="kt")
+        self.assertEqual(len(result["items"]), 2)
+
+    def test_missing_numbered_row_auto_adds_with_warning(self):
+        work = self.make_work()
+        result = ledger.record_tests(work, [{
+            "row": "#9", "status": "negative",
+            "evidence": ["evidence/src/x.txt"],
+            "asset": "t", "port": "80", "endpoint": "/a",
+            "category": "auth",
+        }])
+        item = result["items"][0]
+        self.assertEqual(item["row"], "#1")
+        self.assertTrue(any(
+            "请求的 #9" in warning for warning in item["warnings"]))
+
+    def test_empty_stream_file_stays_empty_on_failure(self):
+        work = self.make_work()
+        path = ledger.event_path(work)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+        bad = self.item("/b")
+        bad.pop("asset")
+        with self.assertRaises(ledger.LedgerUsageError):
+            ledger.record_tests(work, [self.item("/a"), bad])
+        self.assertTrue(path.exists())
+        self.assertEqual(path.read_text(encoding="utf-8"), "")
+
+    def test_batch_size_limit(self):
+        work = self.make_work()
+        with self.assertRaises(ledger.LedgerUsageError):
+            ledger.record_tests(
+                work, [self.item("/%d" % index)
+                       for index in range(ledger.MAX_BATCH_ITEMS + 1)])
+
+    def test_non_list_rejected(self):
+        work = self.make_work()
+        with self.assertRaises(ledger.LedgerUsageError):
+            ledger.record_tests(work, {"status": "negative"})
+
+    def test_commit_failure_restores_stream(self):
+        work = self.make_work()
+        with mock.patch.object(
+                ledger, "_commit_unlocked", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                ledger.record_tests(work, [self.item("/a")], via="kt")
+        self.assertFalse(ledger.event_path(work).exists())
+
+
+class TimeDistributionTest(unittest.TestCase):
+    """结束观察项：入口事件集中在最后 10% 时间窗才提示。"""
+
+    @staticmethod
+    def event(minute, kind="status", via="kt", ts=None):
+        return {
+            "kind": kind,
+            "via": via,
+            "ts": ts or "2026-12-13T%02d:%02d:00+00:00" % divmod(minute, 60),
+        }
+
+    def test_burst_hits_at_eighty_percent(self):
+        # 跨度 100 分钟；尾部 10 分钟落 8 条，恰好 80%。
+        minutes = [0, 20] + list(range(92, 100))
+        result = ledger.audit_time_distribution(
+            [self.event(m) for m in minutes])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["level"], "warn")
+        self.assertEqual(result[0]["code"], "ledger.time.burst")
+        self.assertIn("8/10", result[0]["message"])
+
+    def test_burst_silent_below_eighty_percent(self):
+        minutes = [0, 20, 40] + list(range(93, 100))
+        result = ledger.audit_time_distribution(
+            [self.event(m) for m in minutes])
+        self.assertEqual(result, [])
+
+    def test_burst_silent_under_ten_events(self):
+        minutes = [0] + list(range(92, 100))  # 共 9 条
+        result = ledger.audit_time_distribution(
+            [self.event(m) for m in minutes])
+        self.assertEqual(result, [])
+
+    def test_burst_silent_when_span_zero(self):
+        result = ledger.audit_time_distribution(
+            [self.event(30) for _ in range(10)])
+        self.assertEqual(result, [])
+
+    def test_burst_ignores_bootstrap_and_non_entry_kinds(self):
+        entries = [self.event(m) for m in [0] + list(range(91, 99))]
+        bootstrap = [
+            self.event(m, via="bootstrap") for m in range(10)]
+        notes = [
+            self.event(m, kind="note") for m in range(10)]
+        result = ledger.audit_time_distribution(
+            entries + bootstrap + notes)
+        # 9 条入口（1 前 + 8 尾）不足 10 条，bootstrap 与 note 不计。
+        self.assertEqual(result, [])
+
+    def test_burst_ignores_unparseable_timestamps(self):
+        events = [self.event(m) for m in [0] + list(range(92, 100))]
+        events.append(self.event(0, ts="not-a-time"))
+        result = ledger.audit_time_distribution(events)
+        # 只有 9 条可解析入口事件，坏 ts 不参与样本。
+        self.assertEqual(result, [])
+
+    @staticmethod
+    def second_event(second, **kwargs):
+        return TimeDistributionTest.event(
+            0,
+            ts="2026-12-13T%02d:%02d:%02d+00:00" % (
+                second // 3600, (second % 3600) // 60, second % 60),
+            **kwargs)
+
+    def test_burst_silent_for_short_span(self):
+        # 批量/快速交战：10 秒内 8/10 会被误判，最小跨度 30 分钟应静默。
+        seconds = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        result = ledger.audit_time_distribution(
+            [self.second_event(s) for s in seconds])
+        self.assertEqual(result, [])
+
+    def test_burst_hits_at_minimum_span(self):
+        seconds = [0, 360, 1620, 1650, 1680, 1710, 1740, 1770, 1790, 1800]
+        result = ledger.audit_time_distribution(
+            [self.second_event(s) for s in seconds])
+        self.assertEqual(len(result), 1)
+
+    def test_cutoff_includes_exact_boundary(self):
+        # span=1800s（最小跨度），尾部窗口 180s；1620s 恰好落在边界。
+        seconds = [0, 1620, 1640, 1660, 1680, 1700, 1720, 1740, 1760, 1800]
+        result = ledger.audit_time_distribution(
+            [self.second_event(s) for s in seconds])
+        self.assertEqual(len(result), 1)
+        self.assertIn("9/10", result[0]["message"])
+
+    def test_timezone_offsets_do_not_change_count(self):
+        minutes = [0, 20] + list(range(92, 100))
+        events = [self.event(m) for m in minutes]
+        # 09:39+08:00 与 01:39+00:00 是同一时刻，不应改变计数。
+        events[-1]["ts"] = "2026-12-13T09:39:00+08:00"
+        result = ledger.audit_time_distribution(events)
+        self.assertEqual(len(result), 1)
+        self.assertIn("8/10", result[0]["message"])
+
+    def test_legacy_without_via_counts(self):
+        minutes = [0, 20] + list(range(92, 100))
+        events = [self.event(m, via=None) for m in minutes]
+        self.assertEqual(
+            len(ledger.audit_time_distribution(events)), 1)
+
+    def test_freeze_and_unfreeze_not_counted(self):
+        entries = [self.event(m) for m in [0] + list(range(91, 99))]
+        freezes = [
+            self.event(0, kind="freeze"),
+            self.event(99, kind="unfreeze"),
+        ]
+        # 9 条记录型入口不足 10；freeze/unfreeze 不计入样本。
+        self.assertEqual(
+            ledger.audit_time_distribution(entries + freezes), [])
+
+    def test_outlier_past_does_not_trigger(self):
+        seconds = [0, 400, 800, 1200, 1600, 2000, 2400, 2800, 3200, 3600]
+        events = [self.second_event(s) for s in seconds]
+        events.append({
+            "kind": "status", "via": "kt",
+            "ts": "1970-01-01T00:00:00+00:00",
+        })
+        self.assertEqual(ledger.audit_time_distribution(events), [])
+
+    def test_outlier_future_does_not_hide_burst(self):
+        seconds = [0, 600, 3240, 3300, 3360, 3420, 3480, 3540, 3560, 3600]
+        events = [self.second_event(s) for s in seconds]
+        events.append({
+            "kind": "status", "via": "kt",
+            "ts": "2030-01-01T00:00:00+00:00",
+        })
+        result = ledger.audit_time_distribution(events)
+        self.assertEqual(len(result), 1)
+        self.assertIn("8/10", result[0]["message"])
+
+    def test_invalid_event_shapes_ignored(self):
+        events = [
+            self.event(0),
+            self.event(99),
+            "not-a-dict",
+            None,
+            {"kind": "status", "via": "kt", "ts": 12345},
+        ]
+        self.assertEqual(ledger.audit_time_distribution(events), [])
+
+    def test_empty_events(self):
+        self.assertEqual(ledger.audit_time_distribution([]), [])
+
+
 class ReadOnlyAuditTest(unittest.TestCase):
     def test_audit_does_not_bootstrap_stream(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1023,6 +1354,31 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("ledger.testing.active", out)
 
+    def test_active_audit_skips_time_burst(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            with mock.patch.object(
+                    ledger, "audit_time_distribution") as patched:
+                run(work, "audit", "--stage", "active")
+        patched.assert_not_called()
+
+    def test_end_audit_includes_time_burst(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/src/x.txt")
+            burst = [ledger.finding(
+                "warn", "ledger.time.burst", "记录集中在收尾")]
+            with mock.patch.object(
+                    ledger, "audit_time_distribution",
+                    return_value=burst):
+                code, out, _ = run(work, "audit", "--stage", "end")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ledger.time.burst", out)
+
     def test_end_fails_testing(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = make_work(tmp)
@@ -1127,6 +1483,24 @@ class DeliverTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("ledger.freeze.intact", report_text)
         self.assertIn("DELIVER PASS", out)
+
+    def test_deliver_report_includes_time_burst(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            add_auth(work)
+            run(work, "start", "--row", "#1")
+            run(work, "result", "--row", "#1", "--status", "negative",
+                "--evidence", "evidence/src/x.txt")
+            burst = [ledger.finding(
+                "warn", "ledger.time.burst", "记录集中在收尾")]
+            with mock.patch.object(
+                    ledger, "audit_time_distribution",
+                    return_value=burst):
+                code, out, _ = run(work, "deliver")
+            report_text = (work / "evidence" / "ledger-report.md").read_text(
+                encoding="utf-8")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ledger.time.burst", report_text)
 
 
 class EscapingTest(unittest.TestCase):

@@ -30,6 +30,12 @@ commands:
     command: "kt test <#N|new> --status <状态> --evidence <证据>"
     summary: "一步完成入账/开始/结果；行不存在时用 new 并补 --asset/--port/--endpoint/--category"
     replaces: [ledger.py add, ledger.py start, ledger.py result]
+  - id: test-batch
+    action: 批量写结果
+    verb: test
+    command: "kt test --from-json <文件|->"
+    summary: "一次写多行（JSON 数组或 JSONL）；同一事务，任一项失败整批不写；via=kt"
+    replaces: [ledger.py add, ledger.py start, ledger.py result]
   - id: reopen
     action: 重开已结论行
     verb: test
@@ -52,13 +58,13 @@ commands:
     action: 技能加载
     verb: skill
     command: "kt skill <技能> --signal \"<触发信号>\""
-    summary: "写 skill_load 事件并重放 ## 技能加载 表"
+    summary: "写 skill_load 事件并重放 ## 技能加载 表；补旧行用 kt skill --set-row <#N> --skill <技能>"
     replaces: [ledger.py skill]
   - id: set-skill
-    action: 旧行补技能
+    action: 旧行补技能（兼容）
     verb: set-skill
     command: "kt set-skill <#N> --skill <技能>"
-    summary: "补齐导入旧行的技能字段"
+    summary: "兼容别名，等价 kt skill --set-row <#N> --skill <技能>"
     replaces: [ledger.py set-skill]
   - id: import
     action: 扫描导入

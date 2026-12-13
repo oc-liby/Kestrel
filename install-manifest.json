@@ -69,8 +69,8 @@
     },
     "pentest-flow": {
       "files": 83,
-      "sha256": "d1ba041f9fefaa687f9677f4df090a932ae42720e2e3298f975fb4eb0f2ab896",
-      "version": "0.2.0"
+      "sha256": "ef3b2375e5afb258fe2a1b28472bd50bb65393f0265414cec305d709a6e186a8",
+      "version": "0.3.0"
     },
     "pentest-tools": {
       "files": 18,

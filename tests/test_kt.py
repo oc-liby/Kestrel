@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills" / "pentest-flow" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+import check_artifacts  # noqa: E402
 import kt  # noqa: E402
 import ledger  # noqa: E402
 import new_engagement  # noqa: E402
@@ -183,6 +184,26 @@ class ParserTest(unittest.TestCase):
         code, _out, _err = run_main(["bogus"])
         self.assertEqual(code, 2)
 
+    def test_help_groups_daily_and_advanced(self):
+        code, out, _err = run_main(["--help"])
+        self.assertEqual(code, 0)
+        self.assertIn("日常", out)
+        self.assertIn("进阶", out)
+        daily = out.split("日常", 1)[1].split("进阶", 1)[0]
+        for verb in ("new", "next", "test", "skill", "end", "check"):
+            self.assertIn(verb, daily)
+        advanced = out.split("进阶", 1)[1]
+        for verb in (
+                "pause", "resume", "set-skill", "import", "plan",
+                "focus", "manifest", "audit"):
+            self.assertIn(verb, advanced)
+
+    def test_subcommand_help_has_no_group_table(self):
+        code, out, _err = run_main(["test", "--help"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("日常（每次交战的主路径）", out)
+        self.assertIn("--from-json", out)
+
 
 class ResolveWorkTest(unittest.TestCase):
     def chdir(self, path):
@@ -203,7 +224,7 @@ class ResolveWorkTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("未找到交战目录", err)
 
-    def test_multiple_work_exit_2(self):
+    def test_multiple_work_picks_most_recent(self):
         with tempfile.TemporaryDirectory() as tmp:
             make_work(Path(tmp) / "a")
             make_work(Path(tmp) / "b")
@@ -214,10 +235,20 @@ class ResolveWorkTest(unittest.TestCase):
                       root / "Work" / "OC-a")
             os.rename(root / "b" / "Work" / "OC-10.0.0.5",
                       root / "Work" / "OC-b")
+            # 显式错开目录与 plan.md mtime，避免临时目录创建顺序的不确定性。
+            old = 1_700_000_000
+            for name, stamp in (("OC-a", old), ("OC-b", old + 60)):
+                work = root / "Work" / name
+                os.utime(work, (stamp, stamp))
+                os.utime(work / "plan.md", (stamp, stamp))
             self.chdir(root)
-            code, _out, err = run_main(["check"])
-        self.assertEqual(code, 2)
-        self.assertIn("多个交战目录", err)
+            code, out, err = run_main(["next", "--json"])
+            payload = json.loads(out)
+        self.assertEqual(code, 1)  # 无待测项：next 约定返回 1
+        self.assertEqual(payload["work"], str(root / "Work" / "OC-b"))
+        self.assertIn("自动选择", err)
+        self.assertIn("OC-b", err)
+        self.assertTrue(out.strip().startswith("{"))
 
     def test_auto_single_work(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -640,6 +671,260 @@ class TestCommandTest(unittest.TestCase):
         self.assertEqual(payload["code"], 1)
         self.assertTrue(payload["fallback"])
 
+    def test_text_prints_pending_hint_before_write(self):
+        add_row(self.work)
+        code, out, err = run_main([
+            "test", "#1", "--status", "negative",
+            "--evidence", "evidence/src/x.txt",
+            "--work", str(self.work),
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertIn("下一步仍待测：1 项", out)
+        self.assertIn("待测：0 项", out)
+        # --json 输出保持纯 JSON，不夹带提示行。
+        add_row(self.work, endpoint="/two")
+        code, out, err = run_main([
+            "test", "#2", "--status", "negative",
+            "--evidence", "evidence/src/x.txt",
+            "--work", str(self.work), "--json",
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("下一步仍待测", out)
+        json.loads(out)
+
+    def test_pending_hint_printed_once_on_retry(self):
+        real = ledger.record_test
+        calls = {"n": 0}
+
+        def flaky(*args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise OSError("transient")
+            return real(*args, **kwargs)
+
+        with mock.patch.object(ledger, "record_test", side_effect=flaky):
+            code, out, err = run_main([
+                "test", "new", "--status", "negative",
+                "--evidence", "evidence/src/x.txt",
+                "--asset", "10.0.0.5", "--port", "80",
+                "--endpoint", "/login", "--category", "sqli",
+                "--work", str(self.work),
+            ])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.count("下一步仍待测"), 1)
+
+
+class BatchTestCommandTest(unittest.TestCase):
+    """kt test --from-json：单锁一次写入、整批回滚与 via=kt。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.work = make_work(self.tmp.name)
+
+    def write_batch(self, items, name="rows.json"):
+        path = Path(self.tmp.name) / name
+        path.write_text(
+            json.dumps(items, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def run_batch(self, path, *extra):
+        return run_main([
+            "test", "--from-json", str(path), "--work", str(self.work),
+            *extra])
+
+    def row(self, endpoint="/a", status="negative", **extra):
+        item = {
+            "status": status,
+            "evidence": "evidence/src/x.txt",
+            "asset": "10.0.0.5",
+            "port": "80",
+            "endpoint": endpoint,
+            "category": "sqli",
+        }
+        item.update(extra)
+        return item
+
+    def test_batch_new_rows_single_write(self):
+        path = self.write_batch([
+            self.row("/a", note="done A"),
+            self.row("/b", status="blocked", note="已尝试 WAF",
+                     port="81", category="xss", evidence=[]),
+        ])
+        code, out, err = self.run_batch(path, "--json")
+        payload = json.loads(out)
+        rows = ledger_rows(self.work)
+        events = ledger.load_events(self.work)
+        fresh = [e for e in events if not e.get("imported")]
+        self.assertEqual(code, 0, err)
+        self.assertEqual(payload["created"], 2)
+        self.assertEqual(
+            [item["row"] for item in payload["items"]], ["#1", "#2"])
+        self.assertEqual(
+            [row["状态"] for row in rows], ["negative", "blocked"])
+        # blocked 仍待处理；negative 是终态，不计入待测。
+        self.assertEqual(payload["pending"], 1)
+        self.assertEqual(
+            [e["kind"] for e in fresh],
+            ["row", "status", "status", "row", "status", "status"])
+        self.assertTrue(all(e.get("via") == "kt" for e in fresh))
+
+    def test_batch_jsonl_from_stdin(self):
+        lines = "\n".join([
+            json.dumps(self.row("/a")),
+            json.dumps(self.row("/b", port="81")),
+        ]) + "\n"
+        with mock.patch.object(sys, "stdin", io.StringIO(lines)):
+            code, out, err = run_main([
+                "test", "--from-json", "-", "--work", str(self.work),
+                "--json"])
+        payload = json.loads(out)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            [item["row"] for item in payload["items"]], ["#1", "#2"])
+
+    def test_batch_items_wrapper(self):
+        path = self.write_batch({"items": [self.row("/a")]})
+        code, out, err = self.run_batch(path, "--json")
+        payload = json.loads(out)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(payload["items"][0]["row"], "#1")
+
+    def test_batch_partial_failure_does_not_write(self):
+        bad = self.row("/b", port="81")
+        bad.pop("asset")
+        path = self.write_batch([self.row("/a"), bad])
+        code, out, err = self.run_batch(path, "--json")
+        payload = json.loads(out)
+        self.assertEqual(code, 2, err)
+        self.assertIn("第 2 项", payload["error"])
+        self.assertFalse(
+            (self.work / "evidence" / "ledger.jsonl").exists())
+        self.assertEqual(ledger_rows(self.work), [])
+
+    def test_batch_lock_failure_keeps_stream(self):
+        add_row(self.work)
+        run_main([
+            "test", "#1", "--status", "negative",
+            "--evidence", "evidence/src/x.txt",
+            "--work", str(self.work), "--json",
+        ])
+        before = (self.work / "evidence" / "ledger.jsonl").read_text(
+            encoding="utf-8")
+        path = self.write_batch([
+            self.row("/new"),
+            {"row": "#1", "status": "negative",
+             "evidence": "evidence/src/x.txt"},
+        ])
+        code, out, err = self.run_batch(path, "--json")
+        payload = json.loads(out)
+        after = (self.work / "evidence" / "ledger.jsonl").read_text(
+            encoding="utf-8")
+        self.assertEqual(code, 1, err)
+        self.assertIn("第 2 项", payload["error"])
+        self.assertIn("已结论", payload["error"])
+        self.assertEqual(before, after)
+        self.assertEqual(len(ledger_rows(self.work)), 1)
+
+    def test_batch_second_item_sees_first_created_row(self):
+        path = self.write_batch([
+            self.row("/a"),
+            {"row": "#1", "status": "negative",
+             "evidence": "evidence/src/x.txt",
+             "reopen": True, "reason": "批内重开"},
+        ])
+        code, out, err = self.run_batch(path, "--json")
+        payload = json.loads(out)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            [item["row"] for item in payload["items"]], ["#1", "#1"])
+        self.assertTrue(any(
+            "重开" in warning
+            for warning in payload["items"][1]["warnings"]))
+
+    def test_batch_rejects_single_row_flags(self):
+        path = self.write_batch([self.row("/a")])
+        code, _out, err = run_main([
+            "test", "--from-json", str(path), "--status", "negative",
+            "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("不能混用", err)
+
+    def test_batch_empty_rejected(self):
+        path = self.write_batch([])
+        code, out, err = self.run_batch(path, "--json")
+        payload = json.loads(out)
+        self.assertEqual(code, 2, err)
+        self.assertIn("非空数组", payload["error"])
+
+    def test_batch_missing_file_exit_2(self):
+        code, _out, err = run_main([
+            "test", "--from-json", str(Path(self.tmp.name) / "nope.json"),
+            "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("读取批量文件失败", err)
+
+    def test_batch_text_prints_pending_hint(self):
+        path = self.write_batch([self.row("/a")])
+        code, out, _err = self.run_batch(path)
+        self.assertEqual(code, 0)
+        self.assertIn("下一步仍待测：0 项", out)
+        self.assertIn("待测：0 项", out)
+
+    def test_batch_rejects_forged_stamp_field(self):
+        path = self.write_batch([self.row("/a", via="bootstrap")])
+        code, out, err = self.run_batch(path, "--json")
+        payload = json.loads(out)
+        self.assertEqual(code, 2, err)
+        self.assertIn("盖章字段", payload["error"])
+        self.assertFalse(
+            (self.work / "evidence" / "ledger.jsonl").exists())
+
+    def test_batch_retry_writes_once(self):
+        path = self.write_batch([self.row("/a")])
+        real = ledger._commit_unlocked
+        calls = {"n": 0}
+
+        def flaky(work):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise OSError("disk")
+            return real(work)
+
+        with mock.patch.object(
+                ledger, "_commit_unlocked", side_effect=flaky):
+            code, out, err = self.run_batch(path, "--json")
+        payload = json.loads(out)
+        fresh = [
+            event for event in ledger.load_events(self.work)
+            if not event.get("imported")
+        ]
+        self.assertEqual(code, 0, err)
+        self.assertEqual(calls["n"], 2)
+        self.assertTrue(any(
+            "已自动重试一次" in warning
+            for warning in payload["warnings"]))
+        # 重试只写一次：一行 = row + 两个 status，没有翻倍。
+        self.assertEqual(len(fresh), 3)
+
+    def test_batch_empty_stdin_rejected(self):
+        with mock.patch.object(sys, "stdin", io.StringIO("")):
+            code, out, err = run_main([
+                "test", "--from-json", "-", "--work", str(self.work),
+                "--json"])
+        payload = json.loads(out)
+        self.assertEqual(code, 2, err)
+        self.assertIn("非空数组", payload["error"])
+
+    def test_single_mode_requires_row_and_status(self):
+        code, _out, err = run_main(["test", "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("缺少 row", err)
+        code, _out, err = run_main([
+            "test", "new", "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("缺少 --status", err)
+
 
 class BoundaryCommandTest(unittest.TestCase):
     """kt 闭包：边界动作留在入口内，事件带 via=kt。"""
@@ -664,6 +949,56 @@ class BoundaryCommandTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(len(manual), 1)
         self.assertEqual(manual[0]["via"], "kt")
+
+    def test_skill_set_row_merges_old_row(self):
+        add_row(self.work, endpoint="/old", category="other")
+        code, out, err = run_main([
+            "skill", "--set-row", "#1", "--skill", "web-pentest",
+            "--work", str(self.work), "--json",
+        ])
+        payload = json.loads(out)
+        rows = ledger_rows(self.work)
+        events = ledger.load_events(self.work)
+        sets = [e for e in events if e.get("kind") == "skill_set"]
+        self.assertEqual(code, 0, err)
+        self.assertEqual(payload["skill"], "web-pentest")
+        self.assertEqual(rows[0]["技能"], "web-pentest")
+        self.assertEqual(len(sets), 1)
+        self.assertEqual(sets[0]["via"], "kt")
+
+    def test_skill_set_row_requires_skill(self):
+        add_row(self.work, endpoint="/old", category="other")
+        code, _out, err = run_main([
+            "skill", "--set-row", "#1", "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("--skill", err)
+
+    def test_skill_load_requires_signal(self):
+        code, _out, err = run_main([
+            "skill", "web-pentest", "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("--signal", err)
+
+    def test_skill_set_row_rejects_signal(self):
+        code, _out, err = run_main([
+            "skill", "--set-row", "#1", "--skill", "web-pentest",
+            "--signal", "x", "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("互斥", err)
+
+    def test_skill_load_rejects_set_skill_flag(self):
+        code, _out, err = run_main([
+            "skill", "web-pentest", "--signal", "x",
+            "--skill", "exploitation", "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("--set-row", err)
+
+    def test_skill_set_row_rejects_conflicting_names(self):
+        code, _out, err = run_main([
+            "skill", "web-pentest", "--set-row", "#1",
+            "--skill", "exploitation", "--work", str(self.work)])
+        self.assertEqual(code, 2)
+        self.assertIn("不一致", err)
 
     def test_pause_then_resume(self):
         add_row(self.work)
@@ -862,6 +1197,113 @@ class CheckCommandTest(unittest.TestCase):
         self.assertEqual(payload["status"], "pass")
         self.assertEqual(payload["fails"], [])
 
+    def test_skeleton_stage_accepted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            code, out, err = run_main([
+                "check", "--stage", "skeleton", "--work", str(work)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("CHECK skeleton: 0 fail", out)
+
+    def test_end_stage_includes_time_burst_warning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            burst = [ledger.finding(
+                "warn", "ledger.time.burst", "10/10 条入口事件集中在最后 10%")]
+            with mock.patch.object(
+                    ledger, "audit_time_distribution",
+                    return_value=burst):
+                _code, out, _err = run_main([
+                    "check", "--stage", "end", "--work", str(work),
+                    "--json"])
+            payload = json.loads(out)
+        self.assertIn(
+            "ledger.time.burst",
+            [item["rule_id"] for item in payload["warnings"]])
+
+    def test_active_stage_skips_time_burst(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            with mock.patch.object(
+                    ledger, "audit_time_distribution") as patched:
+                run_main([
+                    "check", "--stage", "active", "--work", str(work)])
+        patched.assert_not_called()
+
+    def test_end_stage_survives_broken_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            (work / "evidence" / "ledger.jsonl").write_text(
+                '{"seq": null}\n', encoding="utf-8")
+            code, out, err = run_main([
+                "check", "--stage", "end", "--work", str(work),
+                "--json"])
+            payload = json.loads(out)
+        self.assertEqual(code, 0, err)
+        self.assertFalse(payload["ok"])
+        self.assertIn(
+            "ledger.stream.parse",
+            [item["rule_id"] for item in payload["fails"]])
+
+    def test_end_stage_survives_missing_ledger_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            plan_path = work / "plan.md"
+            plan = plan_path.read_text(encoding="utf-8")
+            plan_path.write_text(
+                plan.replace("## 攻击面账本", "## 攻击面账本X"),
+                encoding="utf-8")
+            code, out, err = run_main([
+                "check", "--stage", "end", "--work", str(work),
+                "--json"])
+            payload = json.loads(out)
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            "structure.section.required",
+            [item["rule_id"] for item in payload["fails"]])
+
+    def test_time_burst_not_truncated_in_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            burst = [ledger.finding(
+                "warn", "ledger.time.burst", "记录集中在收尾")]
+            filler = [
+                check_artifacts.Finding("x.filler", "warn", "f")
+                for _ in range(25)
+            ]
+            with mock.patch.object(
+                    check_artifacts, "run_rules",
+                    return_value=([], filler)), \
+                    mock.patch.object(
+                        ledger, "audit_time_distribution",
+                        return_value=burst):
+                code, out, _err = run_main([
+                    "check", "--stage", "end", "--work", str(work)])
+        self.assertEqual(code, 0)
+        self.assertIn("ledger.time.burst", out)
+        self.assertIn("CHECK end: 0 fail, 26 warn", out)
+
+    def test_time_burst_warns_do_not_change_exit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            burst = [ledger.finding(
+                "warn", "ledger.time.burst", "记录集中在收尾")]
+            with mock.patch.object(
+                    check_artifacts, "run_rules",
+                    return_value=([], [])), \
+                    mock.patch.object(
+                        ledger, "audit_time_distribution",
+                        return_value=burst):
+                code, out, _err = run_main([
+                    "check", "--stage", "end", "--strict",
+                    "--work", str(work), "--json"])
+            payload = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["summary"], {"fail": 0, "warn": 1})
+        self.assertEqual(
+            payload["warnings"][0]["rule_id"], "ledger.time.burst")
+        self.assertTrue(payload["warnings"][0]["hint"])
+
 
 class EndCommandTest(unittest.TestCase):
     def test_end_default_fails_on_skeleton(self):
@@ -897,6 +1339,18 @@ class EndCommandTest(unittest.TestCase):
             code, out, err = run_main(["end", "--work", str(work)])
         self.assertEqual(code, 0, err)
         self.assertIn("END PASS", out)
+
+    def test_end_includes_time_burst_warning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = filled_work(tmp)
+            burst = [ledger.finding(
+                "warn", "ledger.time.burst", "记录集中在收尾")]
+            with mock.patch.object(
+                    ledger, "audit_time_distribution",
+                    return_value=burst):
+                code, out, err = run_main(["end", "--work", str(work)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("ledger.time.burst", out)
 
 
 class ReferenceIndexTest(unittest.TestCase):

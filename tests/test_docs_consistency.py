@@ -63,6 +63,11 @@ class DocsConsistencyTest(unittest.TestCase):
     def test_skill_mentions_stage_skeleton(self):
         self.assertIn("--stage skeleton", read(PENTEST / "SKILL.md"))
 
+    def test_skill_mining_loop_starts_with_next(self):
+        text = read(PENTEST / "SKILL.md")
+        section = text.split("## 挖掘循环", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("kt next", section)
+
     def test_channel_retention_rule_present(self):
         constitution = read(PENTEST / "references" / "constitution.md")
         self.assertIn("12.1 执行通道保留", constitution)
