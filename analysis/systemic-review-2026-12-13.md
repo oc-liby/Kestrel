@@ -6,6 +6,8 @@
 - 对照基线：`analysis/iteration-review-2026-12-13.md`、`analysis/refactor-assessment-2026-12-13.md`、`analysis/refactor-execution-2026-12-13.md`（三份报告均写于 kt 提交之前，未覆盖本次问题）
 - 检查对象：HEAD `380cc7d`（含 kt 门面）；两个 kt 就绪后的真实会话日志与产物
 
+> **版本说明（06:52 复审补充）**：本报告第 0–7 节分析的是失败发生时点 HEAD `380cc7d`（05:51）。06:52 仓库已推进到 `0228cf1`，落地了本报告建议的命令单一源、kt 覆盖闭包、via 度量与安装同步（`analysis/systemic-fix-2026-12-13.md`）。第 8 节是对当前 HEAD 的复审：三条主根因在结构上已修复，但仍有 5 个开放回路会让「不采纳」复发。读当前状态请直接看第 8 节。
+
 ## 0. 结论摘要
 
 先给事实，再给判断。
@@ -15,10 +17,10 @@
 
 **事实二：Codex 端在 06:40 前没有同步；现已由 assistant 于 06:40 修复，两端一致。**
 修复前 `~/.codex/skills/pentest-flow/SKILL.md` 停在 2026-12-11 00:20（24073 字节），不含 kt 章节，`scripts/` 没有 `kt.py`，账本契约仍写 v2；Claude 端是 05:47 的新版。这正是「你说同步 2 端了」与实际不符的直接原因。修复后实测：仓库、`~/.claude`、`~/.codex` 三处的 `SKILL.md`（27484 字节）、`scripts/kt.py`（25195 字节/694 行）、`scripts/ledger.py`（87875 字节/2289 行）的 mtime 与内容完全一致。
-**但这是一次手工补同步，不是机制修复。** 安装仍靠 `cp -a`（README.md:48），Makefile 没有 install/sync 目标，26 个技能的 frontmatter 版本全是 `0.1.0`，没有清单/校验和。下一次改进仍会漏端，所以「同步漏端」保留为系统性问题 S4。
+**但 06:40 的修复是手工补同步，不是机制修复（06:52 的 `1d4d4df` 已补机制，见 8.1）。** 当时安装仍靠 `cp -a`（README.md:48），Makefile 没有 install/sync 目标，26 个技能的 frontmatter 版本全是 `0.1.0`，没有清单/校验和。下一次改进仍会漏端，所以「同步漏端」保留为系统性问题 S4；06:52 之后该项已由 `make install`/`sync-check` + manifest 修复，但 25 个技能的版本号仍未随内容更新。
 
 **事实三：kt 在实战中被使用了，但只被当作「批量写结果」工具，没有成为流程入口。**
-会话 362 中 `kt.py` 出现 4 次，全部是 `kt test`；`kt new`、`kt next`、`kt end`、`kt check` 一次都没用。同一会话中 `ledger.py` 7 次、`plan_edit.py` 11 次、`import_scan.py` 3 次、手工 `Edit plan.md` 2 次。另一个在 kt 就绪后 13 分钟开始的实战会话（对照会话）也是同一模式：`new_engagement.py` 起步，`ledger.py skill` 记账，`kt test` 5 次，`plan_edit` 3 次。
+会话 362 中 `kt.py` 出现在 4 个 Bash 调用块里（共 22 条 `kt test` 命令），全部是 `kt test`；`kt new`、`kt next`、`kt end`、`kt check` 一次都没用。同一会话中 `ledger.py` 7 个调用块、`plan_edit.py` 11 个编辑块、`import_scan.py` 3 个调用块、手工 `Edit plan.md` 2 次。另一个在 kt 就绪后 13 分钟开始的实战会话（对照会话）也是同一模式：`new_engagement.py` 起步，`ledger.py skill` 记账，`kt test` 5 个调用块，`plan_edit` 3 个编辑块。
 
 **判断：根因不是「文档没写清楚」，而是三条结构性机制同时失效。**
 
@@ -27,6 +29,20 @@
 3. **采纳不可观测，验收标准错位。** 42 个 `test_kt.py` 用例只证功能正确，`test_engagement_e2e.py` 不涉及 kt；CI 只跑仓库检查与单测；事件流没有入口字段（实测 `ledger.jsonl` 首行无 `via`/`source`）。于是「测试全绿」与「实战不用 kt」可以同时成立，系统既发现不了偏离，也无法验收下一次改进。
 
 这三条之外，还有一条独立的高严重度缺陷：**安装/发布没有机制**（S4），它直接造成 Codex 端漏同步，也会让未来任何改进在某个客户端静默缺席。
+
+### 0.1 复审更新：06:52 的修复与仍开放的五条回路
+
+06:52 的 `0228cf1` 已落地本报告 P0/P1 的大部分：`meta/commands.yaml` 成为唯一命令源（15 条命令）、`kt` 扩展到 14 个动词、流程正文默认命令全部改为 `kt`、错误与兜底只回 `kt`、事件带 `via`、`make install`/`sync-check` 覆盖两端。三条主根因在结构上已修复（详见第 8 节）。
+
+但复审发现，闭环仍缺五处，任何一处都能让下一次「更好设计」再次不被采纳：
+
+1. **结束门禁没有触发点**：`kt end` 不被调用就没有任何代价；会话 362 全程 0 次 `kt end`/`kt check`/`kt audit`，最后被用户中断，系统没有任何机制发现「没跑结束检查」。
+2. **结束证明可伪造**：`check_artifacts.py:1146-1200` 只检查结束检查表有 1–14 项、状态合法/非空/无 FAIL，不校验这些命令真的执行过；没有 attestation。
+3. **plan/手工 Edit 是最大旁路且不可见**：`plan_edit.py` 不写事件（grep 无 `via`/`event`），`kt plan` 只转发（`kt.py:637-647`）；`via` 只统计账本事件（`ledger.py:72-75`）。会话 362 有 11 个 `plan_edit` 编辑块，是最高频写入，但 via 表完全看不到。
+4. **无事件流可整体绕过**：`ledger.py:1512-1520` 的 `render --check` 在没有事件流时打印 `LEGACY` 并返回 0；`check_artifacts` 在 `ledger_events is None` 时跳过相关规则（`check_artifacts.py:605/637/651`）。v3 交战可以只手工编辑 `plan.md` 账本表、不写任何事件，`via` 的 `total=0` 触发 `min_events` 跳过，所有入口门禁失效。
+5. **via 算不出方案承诺的指标**：`kt new` 不写事件（`new_engagement.py:71-72` 明确不预创建 `ledger.jsonl`；`cmd_new` 只建骨架），`row` 事件没有 `action` 字段（`ledger.py:1006/1269`），无法区分 `kt test new` 与 `kt import`。因此「首条命令是 kt」「new/skill/import/result 覆盖 4/4」无法从 via 表计算，只能读会话日志。
+
+另有两项次要遗留：SKILL.md:336-343 的「高级/排查入口」仍列出底层命令（检查器豁免，但深读时是回流点）；25 个技能版本仍是 0.1.0（`install_skills.py:147-149` 只 WARN，不阻断）。
 
 下面按证据展开。
 
@@ -57,7 +73,7 @@
 
 | 工具 | 次数 | 说明 |
 |---|---:|---|
-| `kt.py` | 4 | 全部为 `kt test`，无 new/next/end/check |
+| `kt.py` | 4 个 Bash 块（22 条命令） | 全部为 `kt test`，无 new/next/end/check |
 | `ledger.py` | 7 | `skill` 3、`add` 1、`result` 1，其余为 `--help`/兜底 |
 | `plan_edit.py` | 11 | `append-row`/`set-row`，含多次失败重试 |
 | `import_scan.py` | 3 | 扫描入账 |
@@ -67,7 +83,7 @@
 
 | 工具 | 次数 |
 |---|---:|
-| `kt.py` | 5（全部 `test`，含 `test new`） |
+| `kt.py` | 5 个 Bash 块（均 `test`，含 `test new`） |
 | `new_engagement.py` | 1 |
 | `ledger.py skill` | 3 |
 | `ledger.py add` | 1 |
@@ -334,6 +350,8 @@ S4 不参与上面三条链，但它是「同步 2 端」失效的直接原因�
 
 ### 6.7 验收标准（可测）
 
+> 本节是 `380cc7d` 时点的验收；其中 1–4 已在 06:52 的修复中基本落地，复审验收见 8.5。
+
 1. `grep` 流程正文（`SKILL.md` 1-337 行）中不再出现 `new_engagement.py`、`ledger.py add/skill/start/result`、`import_scan.py`、`check_artifacts.py` 作为「默认动作」；它们只出现在「高级/排查」标记下。
 2. 新开会话的首个流程动作是 `kt new`，技能加载是 `kt skill`，写结果是 `kt test`；事件流 `via=kt` 占比 ≥ 80%（用真实回放或一次实战验证）。
 3. CI 在「新增入口但未替换流程正文命令」的提交上失败；`commands.yaml` 与生成物 `--check` 一致。
@@ -341,6 +359,8 @@ S4 不参与上面三条链，但它是「同步 2 端」失效的直接原因�
 5. 42 个 `test_kt.py` 仍全绿，且新增 1 个「流程正文命令都来自 commands.yaml」的测试。
 
 ### 6.8 Owner 决策点
+
+> 决策点 1–4 已在 06:52 的修复中部分落地；复审后真正需要拍板的是 8.6 的三项。
 
 1. **是否接受「kt 为日常唯一入口」**：这意味着 `ledger.py`、`plan_edit.py`、`import_scan.py`、`new_engagement.py` 从流程正文消失，只在排查/高级模式出现。若否，S1/S2 无法根治。
 2. **`plan_edit.py` 的定位**：它是「非账本表编辑」的独立工具，还是也收进 `kt plan`？前者需要明确它不在流程正文出现；后者能保证单一入口，但 kt 会变大。
@@ -350,6 +370,8 @@ S4 不参与上面三条链，但它是「同步 2 端」失效的直接原因�
 
 ## 7. 结论
 
+> 本节是对 `380cc7d` 时点的结论；06:52 的修复已解决三条主根因，当前仍开放的问题与复审方案见第 8 节。
+
 kt 没有被用上，不是因为文档没写、也不是因为 Claude 端没同步，而是因为：
 
 1. **它没有替换流程正文的命令**——agent 按正文执行，推荐表不在执行路径上；
@@ -358,6 +380,140 @@ kt 没有被用上，不是因为文档没写、也不是因为 Claude 端没同
 4. **安装靠手工**——Codex 端漏同步就是机制缺失的直接证据（06:40 已手工修复，但机制仍在）。
 
 前三项是「改进不被采纳」的通用机制；第四项是「同步两端」不可验证的原因。修法不是再补一节文档，而是：**单一命令源 + 流程正文生成 + 入口覆盖闭包 + 事件级采纳度量 + 安装/废弃门禁**。其中 P0 的两件事（替换流程正文命令、kt 补边界动词）应当先做，否则后续机制没有可固定的对象。
+
+## 8. 修复后复审（HEAD `0228cf1`，06:52）
+
+### 8.1 已落地的修复（结构上已修）
+
+| 原问题 | 当前实现 | 证据 |
+|---|---|---|
+| S1 流程正文命令优先于推荐入口 | 默认动作全部改为 `kt`；命令表由 `meta/commands.yaml` 生成 | `SKILL.md:190-214`；`meta/commands.yaml`；`check_entry_consistency.py` PASS 15 条 |
+| S2 kt 覆盖不闭合、错误回流 | kt 扩展到 14 个动词；错误/兜底只打印 kt 命令 | `kt.py:827-958`（parser）；`SKILL.md:217`；`systemic-fix:1.2` |
+| S3 只加一节、旧命令未废弃 | `commands.yaml` 的 `legacy` 白名单 + CI 一致性检查；默认语境 0 条底层命令 | `meta/commands.yaml` 的 `legacy` 段；`SKILL.md:336-343` 仅保留「高级/排查」 |
+| S4 安装无机制 | `make install`/`make sync-check` + `install_skills.py` + manifest/sha256 | `Makefile:47-52`；`tools/install_skills.py`；`sync-check` 两端 PASS |
+| S5 采纳不可观测 | 事件带 `via`；`kt audit` 输出入口表；`check_artifacts` 有 `ledger.entry.via` WARN | `ledger.py:68-75`、`:1951-1971`；`check_artifacts.py` 的 `detect_ledger_entry_via` |
+| S6 references 不同源 | flow/tooling/end-checklist/README 默认动作同步为 kt | `systemic-fix:1.3`、`5.1` |
+
+修复报告自身的验收：555 个测试、84.2% 覆盖率、`make check` 6 条全 PASS、两端 `sync-check` PASS（`systemic-fix:6-10`）。**S1/S2/S3/S4/S6 已修复；S5 只做到「可观测但不阻断」；S7 只做到「提示新会话生效」；S8（调用成本）未修。**
+
+### 8.2 仍开放的五条回路
+
+#### T1（高）：结束门禁没有触发点——不跑 `kt end` 就零成本
+
+**证据**
+
+- 会话 362 全程 0 次 `kt end`、0 次 `kt check`、0 次 `kt audit`；会话最后被用户中断，不是按结束检查收尾（日志第 1275 行是手工 Edit，之后无工具调用）。
+- `kt end` 只在被调用时运行 `run_rules(work, "end")`（`kt.py:767-788`）；没有任何 hook、交付前命令或会话后评估器强制它执行。
+- 文档写「结束前运行 `kt audit --stage end`，有 FAIL 不得结束」（`SKILL.md:232`），但这是对 agent 的嘱咐，不是系统触发。
+
+**机制**：所有门禁都是「自选执行」——调用后才生效，不调用则零成本。这与「推荐入口」的问题同构：把强制寄托在 agent 的选择上。
+
+**后果**：下一次会话仍可能跳过 `kt end` 直接交付；届时即使 `kt end` 能发现所有问题，也没有机会运行。
+
+#### T2（高）：结束证明可伪造——检查表只查状态，不查执行
+
+**证据**
+
+- `check_artifacts.py:1146-1200` 的结束检查规则只校验：1–14 项齐全（`end_check.items`）、状态在枚举内（`end_check.status_enum`）、状态非空（`end_check.status_filled`）、无 FAIL（`end_check.no_fail`）。
+- 不校验「输出」列是否来自真实命令，不校验 `kt end`/`kt check` 是否执行过，也不校验 `### 验证工具` 的内容与事件流一致。
+- 没有 attestation：`ledger.py:443` 的 `protected_sha256` 只用于 freeze，不用于结束证明。
+
+**机制**：结束检查是「文档表格 + 人/agent 填状态」，不是「机器验证的执行记录」。agent 可以手写 14 行 PASS 而从未运行任何命令。
+
+**后果**：结束门禁可被绕过；「结束检查全 PASS」不能作为交付可信度的证据。
+
+#### T3（高）：`plan_edit`/手工 Edit 是最大旁路，且 via 完全看不到
+
+**证据**
+
+- `plan_edit.py` 全文没有 `via`/`event`/`ledger` 写入（只 `reject_ledger_section`，见 `plan_edit.py:54/64/150/168`）；`kt plan` 只是转发 `plan_edit.main`（`kt.py:637-647`）。
+- `via` 只统计 `row/status/pause/resume/skill_load/skill_set/freeze/unfreeze`（`ledger.py:72-75`），不包含 plan 编辑。
+- 会话 362 有 11 个 `plan_edit` 编辑块（深度清单、假设、权限账本、资产基线、覆盖清单、下一步），是实际最高频的写入；这些在 via 表里全部不可见。
+- 手工 `Edit plan.md`（日志第 1275 行）同样无事件。
+
+**机制**：采纳度量只覆盖「账本事件」，不覆盖「计划表写入」。一个 agent 可以 100% 用 `plan_edit`/手工 Edit 完成所有计划维护，同时 via 表显示 100% kt（因为账本事件都来自 kt）——指标会给出假阳性。
+
+**后果**：`via` 的 WARN 与「kt 占比 ≥80%」不能证明 agent 走了入口；真正的旁路（计划表）不在统计内。
+
+#### T4（高）：无事件流可整体绕过所有 via 门禁
+
+**证据**
+
+- `ledger.py:1512-1520`：`render --check` 在没有事件流时打印 `LEGACY: 无事件流，跳过一致性检查` 并返回 0。
+- `check_artifacts.py:605/637/651`：`ctx.ledger_events is None` 时，`detect_ledger_status_transition`、`detect_ledger_skill_load_order` 等直接返回空。
+- `detect_ledger_entry_via` 同样在 `ledger_events is None` 时返回空；`entry_via_stats` 的 `total=0` 使 `min_events=5` 直接跳过。
+- `new_engagement.py:71-72` 明确不预创建 `evidence/ledger.jsonl`；首次写入时才创建。
+
+**机制**：系统允许「v3 交战 + 手工维护 plan.md 账本表 + 不写事件流」。这种交战没有任何事件，所有 entry/via/skill-order 规则都不适用，门禁全部静默通过。
+
+**后果**：入口采纳的门禁可以被「不用账本」整体绕过；这与「事件流是唯一写路径」的设计目标矛盾。
+
+#### T5（高）：via 算不出方案承诺的指标
+
+**证据**
+
+- `kt new` 只创建骨架，不写事件（`kt.py:350-370`；`new_engagement.py:71-72` 不预创建 `ledger.jsonl`）。因此「首条流程命令是 `kt new`」无法从事件流得出。
+- `row` 事件没有 `action` 字段（`ledger.py:1006/1269`），无法区分 `kt test new`、`kt import --append` 与旧表迁移。
+- 「kt 动词覆盖 new/skill/import/result 4/4」需要知道每条命令的 verb，但事件只记录 `kind`，不记录 verb。
+
+**机制**：事件模型是为账本状态设计的，不是为「入口行为」设计的；`via` 只能回答「这条账本事件来自哪个入口」，不能回答「会话的第一步是什么、用了哪些动词」。
+
+**后果**：修复报告里的「首调用 `kt new`」「4/4 覆盖」只能靠脚本化回放（`tests/test_entry_flow_replay.py`）证明工具链可用，不能证明真实会话；验收仍缺数据源。
+
+### 8.3 次要遗留
+
+- **T6（中）**：`SKILL.md:336-343` 的「高级/排查入口」仍列出 `ledger.py add/start/result/pause/resume/skill/set-skill` 等底层命令。检查器因标题豁免，但 agent 深读时仍会看到完整底层解；这是潜在的边界回流点（本次会话发生在该段存在之前，不能作为实证）。
+- **T7（低-中）**：25 个技能的 `version` 仍是 0.1.0，只有 pentest-flow 升到 0.2.0；`install_skills.py:147-149` 对「内容变化但版本未更新」只打印 WARN，不阻断。版本仍不能可靠指示内容。
+
+### 8.4 复审后的方案：只补五条回路，不重复已落地机制
+
+已落地的命令源、kt 闭包、via、安装机制不再重做。P0 四件事：
+
+1. **结束契约闭环（T1+T2）**：`kt end` 内联 `ledger audit --stage end`（或强制先 `kt audit`）；`kt check --stage end` 默认 strict；结束成功后在 `plan.md` 写入 attestation（事件流 seq/末条哈希、structure 结果、via 统计），`check_artifacts --stage end` 校验 attestation 与当前事件流一致；手工填 PASS 但无 attestation → FAIL。
+2. **旁路留痕（T3）**：`kt plan`/`plan_edit` 写 `plan.revision` 事件（section + row hash），纳入 `via` 统计；`kt end` 要求 `ledger render --check` PASS（表-流一致）。手工 Edit 无法拦截，但账本章节的手工改动会被 render 一致性检查发现；非账本章节至少要有 revision 事件。
+3. **无事件流门禁（T4）**：v3 交战的账本表有行但 `evidence/ledger.jsonl` 不存在 → `kt end` FAIL；`render --check` 对 v3 无事件流改为 FAIL（当前是 LEGACY 跳过）；`entry_via_stats` 在 total=0 且 v3 时不再静默跳过。
+4. **会话后评估器（T1+T5）**：新增只读工具解析会话日志（Claude/Codex 的 JSONL 或脱敏副本），输出首条流程命令、kt/ledger/plan_edit/import_scan 次数、kt 动词覆盖、旁路清单；发布验收用一次真实或脱敏回放，`via` 表只作辅助证据。评估器不进入 agent 每步流程，只在会话后运行。
+
+P1（不阻塞）：
+
+5. `via` 补 `action`/`verb` 字段；`kt new` 写一条 `bootstrap`/`session_start` 事件，让首条命令可计算；`row` 事件区分 `test new`/`import`。
+6. 版本 0.2.0 全面 bump，`install_skills.py` 对「内容变化但版本未更新」改为 FAIL（或 make check 阻断）。
+7. 把 `SKILL.md:336-343` 的高级命令移到 `references/advanced.md`（默认不加载），SKILL 只留「排查入口见 advanced」一行。
+
+**明确砍掉**（基于复审反证）：
+
+- `bin/kt`：会话 362 的 kt 调用是自己构造绝对路径成功的，调用成本不是主因；且 bin/kt 与安装清单的内容哈希会互相冲突。
+- `kt next` 表格化：现有 canonical 格式是有序列表，改成表格会造成格式分裂。
+- 更侵入的正文 marker 生成：`commands.yaml` 的生成块已覆盖默认命令位，不需要为每个命令位加 marker。
+
+### 8.5 复审验收标准
+
+1. **结束**：手工把 14 项填 PASS 但没有 attestation → `kt end`/`check_artifacts --stage end` FAIL；不跑 `kt end` 的会话由会话后评估器标记。
+2. **旁路**：只用 `plan_edit` 维护计划表、账本事件全部来自 kt → 评估器显示 plan 旁路次数与 via 表分离；`render --check` 能发现账本表被手改。
+3. **无事件流**：v3 交战只手工编辑 plan.md、不建 `ledger.jsonl` → `kt end` FAIL，不再 LEGACY 跳过。
+4. **指标**：评估器能输出首条流程命令、kt 动词覆盖（new/skill/import/test/plan/end）、底层直调次数；下一次实战按此验收，而不是只看 `via` 占比。
+5. **回归**：现有 555 测试与 `make check` 全绿；新增的「不跑/伪造/无流/旁路」四类夹具测试必须先红后绿。
+
+### 8.6 复审结论
+
+06:52 的修复是对的：它把「推荐入口」升级为「命令源 + 闭包 + 安装 + 度量」的协议，三条主根因在结构上已解决，且没有碰授权体系。修复报告对边界的说明（未真实开战、未升级其他技能版本、未解决调用路径）也诚实。
+
+但复审暴露的是同一类问题的更深一层：**门禁是自选的、证明是可伪造的、旁路是不可见的**。这不是 kt 的缺陷，而是「所有强制都依赖 agent 主动执行」的系统性风险。只要结束检查可以在没跑命令的情况下被填成 PASS，只要不建事件流就能让所有 via 规则静默通过，下一次「更好设计」仍可能重复同样的结局。
+
+因此，当前最该做的不是再加一个入口，而是给结束与采纳各加一个**不可绕过、不可伪造、会话后可验证**的锚点：`kt end` 的 attestation、v3 的事件流门禁、以及会话后的只读评估器。这三件事决定这套入口协议是「真的闭环」还是「又一层更好但没人用的机制」。
+
+### 8.7 后续更新（同日 kt 优化）
+
+本节的 T1–T7 与 8.4 方案是 06:52 时点的判断。同日落地的 kt 优化（`analysis/kt-optimization-2026-12-13.md`，提交 `ebba728`/`6f66052`/`b2492d8`）处理了其中与日常易用性直接相关的部分，并改变了 8.4 的一个结论：
+
+- 批量写账本：`kt test --from-json`（数组/JSONL/stdin，单锁一次写入，失败整批回滚）；`kt test` 文本模式写入前提示待测数。
+- `kt --help` 分「日常/进阶」；`kt skill --set-row` 合并旧行补技能（`kt set-skill` 保留兼容）。
+- `make install` 生成 `~/.local/bin/kt`；8.4「明确砍掉 bin/kt」的结论被主人决策覆盖。
+- 多 `Work/OC-*` 自动选择最近活动目录；`kt check --stage skeleton` 修复。
+- 结束检查新增事件时间分布 WARN（check/end/audit/deliver），不阻塞。
+- pentest-flow 升至 0.3.0；验收 631 tests、84.8% 覆盖率、`make check` 6/6、`sync-check` 两端 PASS。
+
+T1/T2/T3/T4/T5（结束 attestation、plan 旁路留痕、无事件流门禁、会话后评估器）不在本次范围，仍是开放项。
 
 ## 附录：证据索引
 
@@ -381,3 +537,16 @@ kt 没有被用上，不是因为文档没写、也不是因为 Claude 端没同
 
 - `~/.claude/skills/pentest-flow/SKILL.md`、`scripts/kt.py`、`scripts/ledger.py`：与仓库一致（mtime 05:47/05:46）
 - `~/.codex/skills/pentest-flow/`：06:40 前为 12-11 00:20 旧版（无 kt.py、契约 v2）；06:40 后与仓库一致
+
+### 当前 HEAD（0228cf1，06:52 复审）
+
+- `meta/commands.yaml`：15 条命令 + `legacy` 白名单
+- `skills/pentest-flow/SKILL.md:190-214`（生成的统一入口命令块）、`:336-343`（高级/排查入口）
+- `skills/pentest-flow/scripts/kt.py:827-958`（14 动词 parser）、`:350-370`（`cmd_new` 不写事件）、`:637-647`（`kt plan` 转发）、`:767-788`（`kt end` 只跑结构检查）
+- `skills/pentest-flow/scripts/ledger.py:68-75`（via 常量与 `ENTRY_EVENT_KINDS`）、`:1512-1520`（`render --check` 无流 LEGACY 跳过）、`:1951-1971`（via 统计）
+- `skills/pentest-flow/scripts/check_artifacts.py:1146-1200`（结束检查只查状态）、`detect_ledger_entry_via`（WARN）
+- `skills/pentest-flow/scripts/plan_edit.py:54/64/150/168`（不写事件）
+- `skills/pentest-flow/scripts/new_engagement.py:71-72`（不预创建 ledger.jsonl）
+- `Makefile:47-52`（install / sync-check）
+- `tools/install_skills.py:147-149`（版本未更新只 WARN）
+- `analysis/systemic-fix-2026-12-13.md:6-10`（555 tests / 84.2% / check PASS / sync-check PASS）
