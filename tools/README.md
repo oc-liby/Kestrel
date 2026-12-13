@@ -48,7 +48,7 @@ python3 skills/pentest-flow/scripts/kt.py test new --status negative --evidence 
 python3 skills/pentest-flow/scripts/kt.py check --stage active
 ```
 
-账本、技能缺口、就绪前沿与 CVE 查询的实现在技能目录，随技能安装；仓库不保留薄封装。以下命令是实现层，日常流程正文不直接使用（`kt` 是它们的闭包）：
+账本、技能缺口、就绪前沿与 CVE 查询的实现在技能目录，随技能安装；仓库不保留薄封装。`make install` 会把安装端入口暴露为 `~/.local/bin/kt`。以下命令是实现层，日常流程正文不直接使用（`kt` 是它们的闭包）：
 
 ```bash
 python3 skills/pentest-flow/scripts/ledger.py add --work Work/OC-<target> ...

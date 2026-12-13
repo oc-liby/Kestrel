@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -33,6 +34,8 @@ DEFAULT_TARGETS = (
     Path.home() / ".claude" / "skills",
     Path.home() / ".codex" / "skills",
 )
+# 安装端统一入口；install 成功后暴露到 ~/.local/bin/kt。
+KT_REL = Path("pentest-flow") / "scripts" / "kt.py"
 IGNORE_NAMES = {"__pycache__", ".DS_Store"}
 IGNORE_SUFFIXES = {".pyc", ".pyo"}
 COPY_IGNORE = ("__pycache__", ".DS_Store", "*.pyc", "*.pyo")
@@ -159,6 +162,70 @@ def install_target(target, repo_manifest, previous, skills_dir=SKILLS_DIR):
     return target
 
 
+def ensure_executable(path):
+    """补可执行位；入口链接依赖目标脚本本身可执行。"""
+    path = Path(path)
+    path.chmod(path.stat().st_mode | 0o111)
+
+
+def is_kt_wrapper(path):
+    """已有 kt 是否本工具生成的 wrapper；避免覆盖用户自己的入口。"""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return False
+    return text.startswith("#!/bin/sh") and "kt.py" in text
+
+
+def link_kt(target, bin_dir=None):
+    """把安装端的 kt.py 暴露为 bin_dir/kt，返回入口路径或 None。
+
+    symlink 优先；文件系统不支持或权限不足时退化为 sh wrapper。
+    安装目标没有 pentest-flow 时返回 None（例如自定义技能集）。
+    已有符号链接可直接替换；已有普通文件只认本工具生成的 wrapper，
+    其他文件拒绝覆盖并报错（用户可换 --bin-dir 或手工移走）。
+    """
+    script = (Path(target).expanduser() / KT_REL).resolve()
+    if not script.is_file():
+        return None
+    ensure_executable(script)
+    if bin_dir is None:
+        return script
+    bin_dir = Path(bin_dir).expanduser()
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    entry = bin_dir / "kt"
+    if entry.is_symlink():
+        if entry.resolve() == script:
+            return entry
+        entry.unlink()
+    elif entry.exists():
+        if entry.is_dir():
+            raise OSError("入口路径是目录: %s" % entry)
+        if not is_kt_wrapper(entry):
+            raise OSError(
+                "已存在非 Kestrel 入口: %s；请先移走或换 --bin-dir"
+                % entry)
+        entry.unlink()
+    try:
+        entry.symlink_to(script)
+    except OSError:
+        # Windows / 无符号链接权限：写最小 wrapper，仍指向安装端脚本。
+        entry.write_text(
+            "#!/bin/sh\nexec python3 %s \"$@\"\n" % shlex.quote(str(script)),
+            encoding="utf-8", newline="\n")
+        entry.chmod(0o755)
+    return entry
+
+
+def install_bin(targets, bin_dir):
+    """从第一个含 pentest-flow 的安装目标生成 kt 入口；无匹配返回 None。"""
+    for target in targets:
+        entry = link_kt(target, bin_dir)
+        if entry is not None:
+            return entry
+    return None
+
+
 def compare_target(target, repo_manifest, explicit):
     """返回 (status, problems)；status: ok/skip/fail。"""
     target = Path(target).expanduser()
@@ -201,12 +268,27 @@ def cmd_install(args):
     repo_manifest = build_manifest()
     write_manifest(ROOT / MANIFEST_NAME, repo_manifest)
     targets = [Path(item) for item in args.target] or list(DEFAULT_TARGETS)
+    installed_targets = []
     for target in targets:
         previous = load_manifest(Path(target).expanduser() / MANIFEST_NAME)
         installed = install_target(target, repo_manifest, previous)
+        installed_targets.append(installed)
         print("已安装 %d 个技能 → %s" % (
             len(repo_manifest["skills"]), installed))
     print("清单: %s" % (ROOT / MANIFEST_NAME))
+    if not args.no_bin:
+        bin_dir = (
+            Path(args.bin_dir).expanduser() if args.bin_dir
+            else Path.home() / ".local" / "bin")
+        try:
+            entry = install_bin(installed_targets, bin_dir)
+        except OSError as exc:
+            print("ERROR: 无法生成 %s: %s" % (bin_dir / "kt", exc))
+            return 1
+        if entry is None:
+            print("WARN: 安装目标缺 %s，未生成 %s/kt" % (KT_REL, bin_dir))
+        else:
+            print("可执行入口: %s（若不在 PATH，加入 %s）" % (entry, bin_dir))
     return 0
 
 
@@ -265,6 +347,12 @@ def build_parser():
     install = sub.add_parser("install", help="同步技能并写安装清单")
     install.add_argument("--target", action="append", default=[],
                          help="技能目录；可重复，默认 Claude Code 与 Codex")
+    install.add_argument(
+        "--bin-dir", default=None,
+        help="kt 可执行入口目录（默认 ~/.local/bin）")
+    install.add_argument(
+        "--no-bin", action="store_true",
+        help="不生成 ~/.local/bin/kt")
     install.set_defaults(func=cmd_install)
     check = sub.add_parser("check", help="校验仓库与目标端一致")
     check.add_argument("--target", action="append", default=[],

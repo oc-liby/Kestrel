@@ -49,6 +49,14 @@ make install      # 同步到 ~/.claude/skills 与 ~/.codex/skills，并写 inst
 make sync-check   # 校验仓库与两端一致；任何漂移非零退出
 ```
 
+`make install` 还会生成 `~/.local/bin/kt`（指向已安装的 `pentest-flow/scripts/kt.py`）。若该目录不在 `PATH`：
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+不安装客户端、直接使用仓库脚本时，入口等价于 `python3 skills/pentest-flow/scripts/kt.py`。
+
 技能在会话启动时注入；**运行中的会话需要新会话才能看到更新**。安装清单记录每个技能的版本与内容哈希，`make sync-check` 用它发现漏同步。默认只同步 Claude Code 与 Codex；其他客户端可用 `python3 tools/install_skills.py install --target <技能目录>` 指定。
 
 在任意工作目录启动客户端，直接说目标：
@@ -115,7 +123,7 @@ AI 代理会建立 `Work/OC-10.0.0.5/` 目录，写授权规则，摸清资产�
 
 **关键节点**：
 
-- **账本工作台**：测试前 `kt focus` 看焦点与 WIP，写结果用 `kt test`（一步完成开始/结果）；离开 `testing` 用 `kt pause`（写恢复点）或标 `blocked`。审计/交付是交付模式：需要时 `kt audit`，交付时 `kt end --deliver`（可选 `--freeze`）一次完成。
+- **账本工作台**：每轮开始先 `kt next` 取前 3 项；测试前 `kt focus` 看焦点与 WIP，写结果用 `kt test`（一步完成开始/结果；多行用 `kt test --from-json <文件|->`，任一项失败整批不写）。离开 `testing` 用 `kt pause`（写恢复点）或标 `blocked`。审计/交付是交付模式：需要时 `kt audit`，交付时 `kt end --deliver`（可选 `--freeze`）一次完成。
 
 - **打进目标后，强制重新画一张环境地图**（`env-map.md`）——从「从外面打进去」切换成「从里面打出去」的视角。地图记下你当前在哪台机器、有什么权限、哪条路已经走通、哪条路还没试过；不重画就等于拿着旧地图打新战场，会漏掉内网和宿主机。接着上次继续打时也一样：记录里已经打进过目标、但没有这张地图或地图过期了，第一件事就是补画，不沿用旧图，也不拿旧的拓扑图顶替。
 - **每轮回顾必须带具体对象**（资产清单行号 / 测试项 / 证据路径），空泛的「无新发现」不计入轮次。
