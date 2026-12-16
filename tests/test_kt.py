@@ -258,6 +258,33 @@ class ResolveWorkTest(unittest.TestCase):
         self.assertNotEqual(code, 2, err)
         self.assertEqual(json.loads(out)["work"], str(work))
 
+    def test_from_subdirectory_finds_ancestor_work(self):
+        # 工作会话 cd 进 evidence/src 后跑 kt：应沿祖先链找到交战目录。
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            self.chdir(work / "evidence" / "src")
+            code, out, err = run_main(["next", "--json"])
+        self.assertNotEqual(code, 2, err)
+        self.assertEqual(json.loads(out)["work"], str(work))
+        self.assertNotIn("未找到交战目录", err)
+
+    def test_from_work_directory_finds_candidates(self):
+        # cwd 恰好是 Work 目录本身时也能找到 OC-* 候选。
+        with tempfile.TemporaryDirectory() as tmp:
+            work = make_work(tmp)
+            self.chdir(work.parent)
+            code, out, err = run_main(["next", "--json"])
+        self.assertNotEqual(code, 2, err)
+        self.assertEqual(json.loads(out)["work"], str(work))
+
+    def test_no_work_error_names_cwd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.chdir(tmp)
+            code, _out, err = run_main(["check"])
+        self.assertEqual(code, 2)
+        self.assertIn("未找到交战目录", err)
+        self.assertIn(tmp, err)
+
 
 class NewCommandTest(unittest.TestCase):
     def test_new_creates_skeleton_json(self):
@@ -1102,6 +1129,26 @@ class BoundaryCommandTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertFalse(
             (self.work / "evidence" / "ledger.jsonl").exists())
+
+    def test_import_from_subdir_with_work_relative_input(self):
+        # 复现 d44：cwd 在 evidence/src（会话目录被 cd 改过），
+        # --input 写交战目录相对路径、不传 --work，仍应成功。
+        scan = self.work / "evidence" / "src" / "httpx.jsonl"
+        scan.write_text(
+            '{"url": "http://10.0.0.5/admin", "webserver": "nginx"}\n',
+            encoding="utf-8")
+        old = os.getcwd()
+        os.chdir(self.work / "evidence" / "src")
+        self.addCleanup(os.chdir, old)
+        code, out, err = run_main([
+            "import", "--input", "evidence/src/httpx.jsonl",
+            "--append", "--json",
+        ])
+        payload = json.loads(out)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(payload["appended"])
+        self.assertEqual(payload["imported"], 1)
+        self.assertEqual(ledger_rows(self.work)[0]["端口"], "80")
 
     def test_plan_append_row(self):
         code, out, err = run_main([
