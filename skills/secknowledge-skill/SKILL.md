@@ -119,7 +119,7 @@ metadata:
 
 **Step 2: 按需加载 Step 1 定位的 reference（懒加载）**
 - 输入: Step 1 产出的列表 `L1`；记本步加载集合为 `L2`，必须满足 `L2 ⊆ L1`
-- 每次加载 1 个文件，单次 ≤ 1000 tokens；超出预算的 reference（如 `ai-identity-app.md` 906 行、`ai-data-app.md` 903 行）必须用 Read offset/limit 或 Grep 定位后再读
+- 每次加载 1 个文件，单次 ≤ 1000 tokens；超出预算的 reference（如 `ai-identity-app.md` 928 行、`ai-data-app.md` 925 行）必须用 Read offset/limit 或 Grep 定位后再读
 - 禁止在本步加载未在 `L1` 中的文件
 
 失败降级:

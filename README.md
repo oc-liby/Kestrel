@@ -179,7 +179,7 @@ AI 代理会建立 `Work/OC-10.0.0.5/` 目录，写授权规则，摸清资产�
 
 **判断标准**：动自己新增的对象 → L3；动目标原有对象看能否回滚——配置类可回滚 → L3，业务文件 / 证书 / 密钥 → L4；让改动生效所需的重载 / 重启目标服务 → L4；容器 / K8s / 云按同一套判断标准。
 
-完整分级见 `skills/pentest-flow/references/constitution.md`——它是授权规则的唯一来源（技能里不再重复这些规则）。
+完整分级见 `skills/pentest-flow/references/constitution.md`（主宪法）与 `skills/pentest-flow/references/constitution-appendix.md`（§10 通道资源、§14 容器/K8s/云）——它们是授权规则的唯一来源（技能里不再重复这些规则）。
 
 ## 生成的文件
 
@@ -194,6 +194,7 @@ Work/OC-<target>/
   approvals.md      # ⚠️ 高风险操作授权记录
   cleanup.md        # 清理记录
   notes.md
+  challenges.md     # 目标提供挑战列表时
   workbench.md      # 工作台（焦点/待测/服务完成度，由 kt focus --write 生成）
   evidence/
     ledger.jsonl    # 账本事件流（真相源，只追加）
@@ -204,6 +205,8 @@ Work/OC-<target>/
 ```
 
 不生成 `report.md`——`findings.md` 就是交付。
+
+`kt new` 只创建 `roe.yaml`、`plan.md`、`findings.md` 与 `evidence/{scripts,src,tokens}/`；`evidence/ledger.jsonl` 在首次记账时创建，`evidence/ledger-report.md` 在交付（`kt end --deliver` / report）时生成。
 
 ## 设计原则
 
@@ -220,7 +223,7 @@ Work/OC-<target>/
 | **账本可重放** | 表是工作台，事件流是真相 | 动作后写事件；`render` 生成表；`freeze` 冻结受保护章节 |
 | **如实交付** | 打不下来不硬撑 | 卡住时如实交付：不索要凭证、不把「需要爆破」当下一步 |
 
-> **原则靠强制检查点落地，不靠模型记忆**：四道强制检查点写在 `references/` 里——技能加载、摸清资产、测试项完整、结束检查。授权边界由 `roe.yaml` + `constitution.md` 强制执行，产物完整性由结束检查逐项核对。
+> **原则靠强制检查点落地，不靠模型记忆**：四道强制检查点写在 `skills/pentest-flow/SKILL.md` 与 `references/` 里——技能加载、摸清资产、测试项完整、结束检查。授权边界由 `roe.yaml` + `constitution.md`（及 `constitution-appendix.md`）强制执行，产物完整性由结束检查逐项核对。
 
 ## 安全声明
 
