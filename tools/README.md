@@ -97,7 +97,7 @@ python3 skills/pentest-flow/scripts/plan_edit.py set-row \
 ## check_skill_budget.py
 
 检查 `skills/ai-mcp-security`、`skills/post-exploitation`、`skills/k8s-container`、
-`skills/tls-attacks` 与 `_shared/host` 参考文件的行数预算。属于内容策展工具，
+`skills/tls-attacks` 与 `_shared/host`、`_shared/post` 参考文件的行数预算。属于内容策展工具，
 不阻塞日常提交，也不在 `make check` 中；`[Sxx]` 来源校验已并入
 `check_contracts.py`，日常 CI 仍会检查来源断链。
 
@@ -222,7 +222,7 @@ python3 -m unittest discover -s tests -p "test_*.py" -v
 make test       # 全量单元测试
 make coverage   # 覆盖率 + 门槛检查
 make lint       # ruff
-make check      # 生成物 / 契约 / 文档 / 索引 / 数据校验（5 条）
+make check      # 生成物 / 契约 / 文档 / 索引 / 数据 / 入口一致性校验（6 条）
 make budget     # 内容策展行数预算（夜间/手动）
 ```
 
