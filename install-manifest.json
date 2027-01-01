@@ -104,7 +104,7 @@
     },
     "secknowledge-skill": {
       "files": 37,
-      "sha256": "94bc0de13b9eed39e9bf5a32c37d500a057675865d6a8c617faa43084d695e56",
+      "sha256": "ae56af7fcd47c2d0cd916636bf37d276f71ce804dfe95bc999f8234343681095",
       "version": "0.1.0"
     },
     "tls-attacks": {
